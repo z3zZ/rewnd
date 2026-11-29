@@ -165,11 +165,11 @@ def test_themes_apply_and_keep_accent_readable():
     from rewnd.ui import theme
     from PySide6.QtGui import QColor
     for name in theme.THEME_NAMES:
-        theme.apply(name, "#C8F135")
+        theme.apply(name, "#C8F135")     # a custom, light accent (the old lime)
         assert theme.NAME == name and theme.TEXT and theme.BASE
         css = theme.stylesheet()
         assert "QPushButton#Primary" in css
-        if not theme.DARK:  # lime text would vanish on white, so it is darkened
+        if not theme.DARK:  # light text would vanish on white, so it is darkened
             assert theme._luminance(QColor(theme.ACCENT_TEXT)) <= 0.2
     theme.apply("black", "#C8F135")
     assert theme.ACCENT_TEXT == "#c8f135"

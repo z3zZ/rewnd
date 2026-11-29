@@ -11,7 +11,7 @@ from rewnd.ui import theme
 
 class GlassBackdrop(QWidget):
     """Window background. Flat for black and light; for aero, a sky gradient with soft bubbles
-    and a green glow, which is what the translucent glass panels sit on."""
+    and a soft glow, which is what the translucent glass panels sit on."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -93,7 +93,7 @@ def label(text, name=None):
 
 
 class Logo(QWidget):
-    """The rewnd mark: two round-stroke rewind chevrons, drawn like the errnd icon."""
+    """The rewnd.dev mark: the double chevron of assets/logo.svg, in the accent colour."""
 
     def __init__(self, size=22, accent=theme.ACCENT, parent=None):
         super().__init__(parent)
@@ -104,14 +104,13 @@ class Logo(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
-        pen = QPen(theme.qcolor(theme.ACCENT if theme.DARK else theme.ACCENT_TEXT), max(2.0, h * 0.13))
+        k = min(w, h) / theme.LOGO_BOX
+        pen = QPen(theme.qcolor(theme.ACCENT if theme.DARK else theme.ACCENT_TEXT), theme.LOGO_STROKE * k)
         pen.setCapStyle(Qt.RoundCap)
         pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen)
-        cy, s = h / 2, h * 0.28
-        for i in range(2):
-            x = w * 0.22 + i * w * 0.32
-            p.drawPolyline(QPolygonF([QPointF(x + s, cy - s), QPointF(x, cy), QPointF(x + s, cy + s)]))
+        for chevron in theme.LOGO_CHEVRONS:
+            p.drawPolyline(QPolygonF([QPointF(x * k, y * k) for x, y in chevron]))
 
 
 class Wordmark(QLabel):
@@ -367,16 +366,16 @@ class RecordButton(QAbstractButton):
         p.setPen(QPen(theme.qcolor(theme.RING), 2))
         p.setBrush(theme.qcolor(theme.BASE))
         p.drawEllipse(r)
-        lime = theme.qcolor(theme.ACCENT)
+        dot = theme.qcolor(theme.ACCENT)
         if self.recording:
-            pen = QPen(lime, 2.5)
+            pen = QPen(dot, 2.5)
             pen.setCapStyle(Qt.RoundCap)
             p.setPen(pen)
             p.drawArc(r, 90 * 16, int(-360 * 16 * max(0.0, min(1.0, self.progress))))
         p.setPen(Qt.NoPen)
         if self._hover:
-            lime = lime.lighter(110)
-        p.setBrush(lime)
+            dot = dot.lighter(110)
+        p.setBrush(dot)
         if self.recording:
             p.drawRoundedRect(QRectF(29, 29, 18, 18), 4, 4)
         else:

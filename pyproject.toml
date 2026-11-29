@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rewnd"
-version = "1.2.0"
+version = "1.3.0"
 description = "Hours of work, rewound in seconds. A free, local webcam timelapse app for Windows and Linux."
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -27,4 +27,5 @@ rewnd = "rewnd.app:main"
 include = ["rewnd*"]
 
 [tool.setuptools.package-data]
-rewnd = ["assets/fonts/*", "assets/icons/*"]
+rewnd = ["assets/*.svg", "assets/*.png", "assets/*.ico", "assets/fonts/*", "assets/icons/*.svg",
+         "assets/icons/app/*"]

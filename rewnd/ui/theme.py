@@ -1,7 +1,7 @@
 """Themes and the stylesheet.
 
 Three themes share one layout:
-  black  the klokd/errnd identity: flat deep black, hairlines, lime used sparingly
+  black  the rewnd.dev identity: near-black surfaces, hairlines, magenta used sparingly
   light  its inverse: flat white, the same hairlines and accent
   aero   Frutiger Aero glass: sky gradient, soft bubbles, glossy translucent panels
 
@@ -14,45 +14,48 @@ from pathlib import Path
 
 from PySide6.QtGui import QColor, QFontDatabase
 
-UI_FONT = "Segoe UI" if sys.platform.startswith("win") else "Inter"
-MONO = "JetBrains Mono"
+UI_FONT = "Atkinson Hyperlegible Next"   # body text; bundled, so it is there offline
+UI_FALLBACKS = ("system-ui", "Segoe UI")  # only if the bundled file can't be loaded
+MONO = "JetBrains Mono"                   # the wordmark, numbers and data
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 FONT_DIR = ASSETS / "fonts"
 ICON_DIR = ASSETS / "icons"
 
-WARN = "#E8785A"      # klokd "social" coral, used for warnings and errors
+WARN = "#E8785A"      # coral, used for warnings and errors
 INFO = "#5AB4E8"
-DEFAULT_ACCENT = "#C8F135"
+DEFAULT_ACCENT = "#F52798"   # rewnd.dev magenta: highlights, active states, focus rings, the logo mark
+ACCENT_FILL = "#D6197F"      # filled/primary buttons under the default accent, with white text
 
 PRESETS = {
-    "klokd lime": "#C8F135",
+    "rewnd magenta": DEFAULT_ACCENT,
+    "klokd lime": "#C8F135",     # the default up to v1.2.0
     "errnd lime": "#B6FF3C",
     "aero green": "#45C43A",
     "sky": "#36A9F2",
-    "white": "#F0F0F0",
+    "white": "#F2F4F7",
     "coral": "#E8785A",
     "violet": "#7C6FE8",
-    "pink": "#FF6FB5",
 }
 OVERLAY_COLOURS = PRESETS
 ACCENTS = PRESETS
 
 THEMES = {
     "black": dict(
-        BASE="#000000", SURFACE="#0D0D0D", RAISED="#161616", BORDER="#1F1F1F", FIELD="#111111",
-        HOVER_EDGE="#333333", TEXT="#F0F0F0", TEXT_2="#888888", TEXT_3="#444444", TEXT_DIM="#6E6E6E",
-        TOGGLE_OFF="#333333", RING="#262626", DARK=True,
+        # rewnd.dev tokens: bg, surface, raised, line, line2, text, text2, muted
+        BASE="#0A0A0A", SURFACE="#111111", RAISED="#181818", BORDER="#202020", FIELD="#0A0A0A",
+        HOVER_EDGE="#2C2C2C", TEXT="#F2F4F7", TEXT_2="#B8BDC6", TEXT_3="#8A909A", TEXT_DIM="#8A909A",
+        DISABLED="#565B63", TOGGLE_OFF="#2C2C2C", RING="#2C2C2C", DARK=True,
     ),
     "light": dict(
         BASE="#FFFFFF", SURFACE="#F6F6F5", RAISED="#ECECEA", BORDER="#E3E3E1", FIELD="#FFFFFF",
         HOVER_EDGE="#C9C9C6", TEXT="#0D0D0D", TEXT_2="#5E5E5E", TEXT_3="#B4B4B0", TEXT_DIM="#868683",
-        TOGGLE_OFF="#C9C9C6", RING="#E3E3E1", DARK=False,
+        DISABLED="#B4B4B0", TOGGLE_OFF="#C9C9C6", RING="#E3E3E1", DARK=False,
     ),
     "aero": dict(
         BASE="#DDF1FF", SURFACE="rgba(255,255,255,0.62)", RAISED="rgba(255,255,255,0.80)",
         BORDER="rgba(110,160,205,0.40)", FIELD="rgba(255,255,255,0.70)", HOVER_EDGE="rgba(60,140,210,0.65)",
         TEXT="#0B2A43", TEXT_2="#3E5C75", TEXT_3="#9DB4C7", TEXT_DIM="#5F7D95",
-        TOGGLE_OFF="#9DB4C7", RING="#B9D7EE", DARK=False,
+        DISABLED="#9DB4C7", TOGGLE_OFF="#9DB4C7", RING="#B9D7EE", DARK=False,
     ),
 }
 THEME_NAMES = list(THEMES)
@@ -60,11 +63,12 @@ THEME_NAMES = list(THEMES)
 # Active values (filled by apply)
 NAME = "black"
 BASE = SURFACE = RAISED = BORDER = FIELD = HOVER_EDGE = TEXT = TEXT_2 = TEXT_3 = TEXT_DIM = ""
-TOGGLE_OFF = RING = ""
+TOGGLE_OFF = RING = DISABLED = ""
 DARK = True
-ACCENT = DEFAULT_ACCENT          # fills, dots, icons
+ACCENT = DEFAULT_ACCENT          # highlights, dots, icons, focus rings
 ACCENT_TEXT = DEFAULT_ACCENT     # accent used as text on the base colour (darkened on light themes)
-ON_ACCENT = "#000000"            # text drawn on an accent fill
+PRIMARY = ACCENT_FILL            # the fill of a primary button
+ON_ACCENT = "#FFFFFF"            # text drawn on that fill
 
 
 def _luminance(c):
@@ -75,7 +79,7 @@ def _luminance(c):
 
 
 def readable_on_light(hex_):
-    """Darken a colour until it reads on white (a lime accent becomes klokd's accent-dark)."""
+    """Darken a colour until it reads on white."""
     c = QColor(hex_)
     h, s, v, _ = c.getHsvF()
     while _luminance(c) > 0.18 and v > 0.05:
@@ -85,7 +89,7 @@ def readable_on_light(hex_):
 
 
 def apply(name="black", accent=DEFAULT_ACCENT):
-    global NAME, DARK, ACCENT, ACCENT_TEXT, ON_ACCENT
+    global NAME, DARK, ACCENT, ACCENT_TEXT, PRIMARY, ON_ACCENT
     name = name if name in THEMES else "black"
     NAME = name
     g = globals()
@@ -94,7 +98,11 @@ def apply(name="black", accent=DEFAULT_ACCENT):
     DARK = THEMES[name]["DARK"]
     ACCENT = QColor(accent).name() if QColor(accent).isValid() else DEFAULT_ACCENT
     ACCENT_TEXT = ACCENT if DARK else readable_on_light(ACCENT)
-    ON_ACCENT = "#000000" if _luminance(QColor(ACCENT)) > 0.35 else "#FFFFFF"
+    if ACCENT == QColor(DEFAULT_ACCENT).name():
+        PRIMARY, ON_ACCENT = ACCENT_FILL, "#FFFFFF"     # the rewnd.dev pairing
+    else:   # a colour the user picked: fill with it, and choose black or white text to suit
+        PRIMARY = ACCENT
+        ON_ACCENT = "#000000" if _luminance(QColor(ACCENT)) > 0.35 else "#FFFFFF"
 
 
 apply()
@@ -103,6 +111,37 @@ apply()
 def load_fonts():
     for f in FONT_DIR.glob("*.ttf"):
         QFontDatabase.addApplicationFont(str(f))
+
+
+def style_titlebar(window):
+    """Give a top-level window the theme's background as its title bar colour."""
+    from rewnd.platform_utils import set_titlebar_colour
+    bg = BASE if BASE.startswith("#") else "#DDF1FF"
+    set_titlebar_colour(window, bg, TEXT, DARK)
+
+
+def ui_font(points=10):
+    """The body font, with the system fallbacks behind it."""
+    from PySide6.QtGui import QFont
+    f = QFont(UI_FONT, points)
+    f.setFamilies([UI_FONT, *UI_FALLBACKS])
+    return f
+
+
+# The rewnd.dev mark, in the 24 x 24 box of assets/logo.svg: two chevrons, stroke 2.6, round ends.
+LOGO_BOX = 24.0
+LOGO_STROKE = 2.6
+LOGO_CHEVRONS = (((11, 6), (5, 12), (11, 18)), ((19, 6), (13, 12), (19, 18)))
+
+
+def app_icon():
+    """The app icon: the magenta mark on a black rounded square, from the files tools/make_icons.py
+    renders out of assets/logo.svg. It is the brand's, so it doesn't follow a custom accent."""
+    from PySide6.QtGui import QIcon
+    ico = QIcon()
+    for f in sorted((ICON_DIR / "app").glob("rewnd-*.png")):
+        ico.addFile(str(f))
+    return ico
 
 
 def qcolor(spec, alpha=None):
@@ -145,8 +184,9 @@ def _gloss(top, mid, low, bottom):
 
 def stylesheet():
     chevron = (ICON_DIR / "chevron-down.svg").as_posix()
-    a = QColor(ACCENT)
+    a = QColor(PRIMARY)
     acc, acc_t, on_acc = ACCENT, ACCENT_TEXT, ON_ACCENT
+    fonts = ", ".join(f'"{f}"' for f in (UI_FONT, *UI_FALLBACKS))
     if NAME == "aero":
         panel = ("qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,0.86), "
                  "stop:0.06 rgba(255,255,255,0.66), stop:1 rgba(255,255,255,0.46))")
@@ -171,7 +211,7 @@ def stylesheet():
     else:
         panel, panel_edge = SURFACE, BORDER
         button, button_hover = FIELD, RAISED
-        primary = acc
+        primary = PRIMARY
         primary_hover = a.lighter(108).name() if DARK else a.darker(106).name()
         seg_on = RAISED
         topbar = BASE
@@ -180,7 +220,7 @@ def stylesheet():
         radius, pill = 10, 11
         seg_on_text = acc_t
         tab_on_bg = BASE
-        primary_edge = acc
+        primary_edge = PRIMARY
         groove = RAISED
     window_bg = "#DDF1FF" if NAME == "aero" else BASE
     handle = TEXT if DARK else "#FFFFFF"
@@ -189,7 +229,7 @@ def stylesheet():
 
     return f"""
 * {{
-    font-family: "{UI_FONT}", "Inter";
+    font-family: {fonts};
     font-size: 13px;
     color: {TEXT};
     outline: none;
@@ -227,10 +267,10 @@ QPushButton {{
 }}
 QPushButton:hover {{ color: {TEXT}; border-color: {HOVER_EDGE}; background: {button_hover}; }}
 QPushButton:pressed {{ background: {RAISED}; }}
-QPushButton:disabled {{ color: {TEXT_3}; }}
+QPushButton:disabled {{ color: {DISABLED}; }}
 QPushButton#Primary {{ background: {primary}; color: {on_acc}; border: 1px solid {primary_edge}; font-weight: 600; }}
 QPushButton#Primary:hover {{ background: {primary_hover}; }}
-QPushButton#Primary:disabled {{ background: {RAISED}; color: {TEXT_3}; border-color: {BORDER}; }}
+QPushButton#Primary:disabled {{ background: {RAISED}; color: {DISABLED}; border-color: {BORDER}; }}
 QPushButton#Ghost {{ background: transparent; border: none; color: {TEXT_2}; padding: 5px 8px; }}
 QPushButton#Ghost:hover {{ color: {TEXT}; background: transparent; }}
 QPushButton#Tab {{
@@ -262,7 +302,7 @@ QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QTimeEdit {{
     background: {FIELD}; border: 1px solid {BORDER}; border-radius: 8px;
     padding: 5px 9px; font-size: 12px; selection-background-color: {RAISED}; selection-color: {TEXT};
 }}
-QSpinBox, QDoubleSpinBox, QTimeEdit {{ font-family: "{MONO}"; font-size: 11px; }}
+QSpinBox, QDoubleSpinBox, QTimeEdit, QLineEdit#Num {{ font-family: "{MONO}"; font-size: 11px; }}
 QComboBox:hover, QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QTimeEdit:hover {{ border-color: {HOVER_EDGE}; }}
 QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTimeEdit:focus {{ border-color: {acc}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}

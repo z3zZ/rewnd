@@ -276,7 +276,7 @@ def overlay_section(ov, on_change, accent, expanded=True):
         btn.changed.connect(f)
         sec.row(text, btn, hint)
 
-    colour_row("primary colour", "accent", "Dots, the tag's arrows and its \"e\".", "#C8F135")
+    colour_row("primary colour", "accent", "Dots, the tag's arrows and its \"e\".", theme.DEFAULT_ACCENT)
     colour_row("secondary colour", "text_color", "The text: stopwatch digits, clock, caption and the tag.",
-               ov.get("accent", "#C8F135"))
+               ov.get("accent", theme.DEFAULT_ACCENT))
     return sec

@@ -1,4 +1,16 @@
-"""The "scheduled" exposure mode: profiles with time ranges, a night fallback, sunrise/sunset, easing.
+"""The "scheduled" exposure mode: a day window or several time windows, a night fallback,
+sunrise/sunset, easing.
+
+Three modes:
+  day    one day window (the first profile); the night value covers everything else. No gaps or
+         overlaps are possible, so an overnight run is right however many midnights it crosses.
+  fixed  every profile has its own window; night covers whatever no window does.
+  sun    one profile from sunrise to sunset; night the rest.
+
+The active profile always comes from the wall-clock time of the moment being asked about, never
+from when a session started. A window whose end is earlier than its start runs past midnight.
+On a daylight-saving day the windows follow the clock on the wall: 08:00 is 08:00, and the night
+before is an hour shorter or longer.
 
 Values are stops, the same unit exposure.ExposureControl uses on every platform: the shutter is open
 for 2**value seconds, so -6 is 1/64 s and every +1 doubles the light. A profile therefore means the
@@ -21,6 +33,7 @@ MIN_STOPS, MAX_STOPS = -14.0, 1.0
 NIGHT_KEY = "night"
 DEFAULT_DAY = -7.0
 DEFAULT_NIGHT = -4.0
+MODES = ("day", "fixed", "sun")
 
 
 # ---------- values and times ----------
@@ -63,7 +76,9 @@ def clean(cfg):
     base = copy.deepcopy(DEFAULTS["exposure_schedule"])
     cfg = cfg or {}
     out = copy.deepcopy(base)
-    out["mode"] = cfg.get("mode") if cfg.get("mode") in ("fixed", "sun") else "fixed"
+    # Anything unrecognised (or saved before the day mode existed) runs as "fixed", which is how
+    # v1.2.0 treated it. config._migrate turns a saved single-window schedule into "day" once.
+    out["mode"] = cfg.get("mode") if cfg.get("mode") in MODES else "fixed"
     try:
         out["ease_minutes"] = max(0.0, min(240.0, float(cfg.get("ease_minutes", base["ease_minutes"]))))
     except (TypeError, ValueError):
@@ -211,46 +226,162 @@ def _profile(cfg, i):
     return Slot(f"p{i}", p["name"], float(p["value"]))
 
 
-def fixed_slot_at(cfg, ts):
-    """First profile in the list whose range contains ts (local time), else night."""
-    dt = datetime.fromtimestamp(ts)
-    m = dt.hour * 60 + dt.minute + dt.second / 60.0
-    for i, p in enumerate(cfg["profiles"]):
+def _local(ts, tz=None):
+    """ts as wall-clock time: in tz (a tzinfo such as ZoneInfo) or, by default, the computer's."""
+    return datetime.fromtimestamp(ts, tz)
+
+
+def _windows(cfg):
+    """[(profile index, start, end)] in minutes for the windows that count in this mode.
+
+    The day mode has exactly one: the first profile. Windows with no length are left out."""
+    out = []
+    for i, p in enumerate(cfg["profiles"][:1] if cfg["mode"] == "day" else cfg["profiles"]):
         s, e = parse_time(p["start"]), parse_time(p["end"])
         if s is None or e is None or s == e:
             continue
-        inside = (s <= m < e) if s < e else (m >= s or m < e)  # s > e wraps past midnight
-        if inside:
+        out.append((i, s, e))
+    return out
+
+
+def _inside(s, e, m):
+    return (s <= m < e) if s < e else (m >= s or m < e)   # s > e runs past midnight
+
+
+def fixed_slot_at(cfg, ts, tz=None):
+    """First window in the list that contains ts's wall-clock time, else night."""
+    dt = _local(ts, tz)
+    m = dt.hour * 60 + dt.minute + dt.second / 60.0
+    for i, s, e in _windows(cfg):
+        if _inside(s, e, m):
             return _profile(cfg, i)
     return _night(cfg)
 
 
-def _fixed_plan(cfg, ts):
-    current = fixed_slot_at(cfg, ts)
-    today = datetime.fromtimestamp(ts).date()
-    edges = set()
-    for p in cfg["profiles"]:
-        for key in ("start", "end"):
-            mins = parse_time(p[key])
-            if mins is None:
-                continue
-            for k in range(3):
+SCAN_STEP = 900          # seconds: clocks only ever change on a quarter hour
+SCAN_AHEAD = 2 * 86400
+
+
+def _fixed_plan(cfg, ts, tz=None):
+    """The profile at ts and the exact second it next changes.
+
+    Looks ahead at every window edge and every quarter hour, then closes in on the switch. Going
+    by what the clock will actually read (rather than adding hours to today's date) keeps this
+    right across daylight-saving changes, including an edge that falls in the skipped hour."""
+    current = fixed_slot_at(cfg, ts, tz)
+    windows = _windows(cfg)
+    if not windows:
+        return Plan(current)
+    times = set(range((int(ts) // SCAN_STEP + 1) * SCAN_STEP, int(ts) + SCAN_AHEAD + SCAN_STEP, SCAN_STEP))
+    today = _local(ts, tz).date()
+    for _, s, e in windows:
+        for mins in (s, e):
+            for k in range(-1, 4):
                 d = today + timedelta(days=k)
-                t = datetime(d.year, d.month, d.day, mins // 60, mins % 60).timestamp()
-                if t > ts:
-                    edges.add(t)
-    for t in sorted(edges):
-        s = fixed_slot_at(cfg, t)
-        if s.key != current.key:
-            return Plan(current, t, s)
+                for fold in (0, 1):   # a time in the repeated autumn hour happens twice
+                    t = datetime(d.year, d.month, d.day, mins // 60, mins % 60, tzinfo=tz, fold=fold).timestamp()
+                    if t > ts:
+                        times.add(int(t))
+    lo = ts
+    for t in sorted(times):
+        if fixed_slot_at(cfg, t, tz).key == current.key:
+            lo = t
+            continue
+        hi = t
+        while hi - lo > 1:
+            mid = int((lo + hi) // 2)
+            if mid <= lo:
+                break
+            if fixed_slot_at(cfg, mid, tz).key == current.key:
+                lo = mid
+            else:
+                hi = mid
+        return Plan(current, float(hi), fixed_slot_at(cfg, hi, tz))
     return Plan(current)
 
 
-def _sun_plan(cfg, ts):
+# ---------- checking the windows ----------
+
+def _spans(mask):
+    """[(start, end)] minute ranges where mask (1440 booleans) is set, joined across midnight."""
+    out, start = [], None
+    for m in range(1440):
+        if mask[m] and start is None:
+            start = m
+        elif not mask[m] and start is not None:
+            out.append((start, m))
+            start = None
+    if start is not None:
+        out.append((start, 1440))
+    if len(out) > 1 and out[0][0] == 0 and out[-1][1] == 1440:
+        out[0] = (out.pop()[0], out[0][1])
+        out.sort(key=lambda r: r[0])
+    return out
+
+
+def fmt_span(span, dash="\u2013"):
+    return f"{fmt_time(span[0])}{dash}{fmt_time(span[1])}"
+
+
+def _join(parts):
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def check_windows(cfg):
+    """What's wrong or worth knowing about the time windows, in plain words.
+
+    Returns {"empty": [profile index], "overlaps": [(winner, loser, [(start, end)])],
+    "gaps": [(start, end)], "errors": [str], "notes": [str]}. Minutes since midnight; a range
+    with start > end runs past midnight. Errors are mistakes (overlaps, a window with no length);
+    notes say when the night value applies. Nothing here stops the schedule running: where
+    windows overlap the one higher in the list is used, and night fills every gap.
+    """
+    out = {"empty": [], "overlaps": [], "gaps": [], "errors": [], "notes": []}
+    if cfg.get("mode") == "sun":
+        return out
+    day = cfg.get("mode") == "day"
+    profiles = cfg["profiles"][:1] if day else cfg["profiles"]
+    masks = []
+    for i, p in enumerate(profiles):
+        s, e = parse_time(p["start"]), parse_time(p["end"])
+        if s is None or e is None or s == e:
+            out["empty"].append(i)
+            what = "The day window" if day else f"\u201c{p['name']}\u201d"
+            out["errors"].append(f"{what} starts and ends at {fmt_time(s or 0)}, so it never runs. "
+                                 "Set a different end time.")
+            continue
+        masks.append((i, [_inside(s, e, m) for m in range(1440)]))
+    for a in range(len(masks)):
+        for b in range(a + 1, len(masks)):
+            (i, ma), (j, mb) = masks[a], masks[b]
+            both = _spans([x and y for x, y in zip(ma, mb)])
+            if both:
+                out["overlaps"].append((i, j, both))
+                ni, nj = profiles[i]["name"], profiles[j]["name"]
+                out["errors"].append(
+                    f"\u201c{ni}\u201d and \u201c{nj}\u201d overlap from "
+                    f"{_join([fmt_span(x, ' to ') for x in both])}. "
+                    f"\u201c{ni}\u201d is used then, because it is higher in the list. "
+                    "Change the times so they don't overlap.")
+    covered = [any(m[k] for _, m in masks) for k in range(1440)]
+    out["gaps"] = _spans([not c for c in covered])
+    if not masks:
+        out["notes"].append("No window has any length, so the night value is used all day.")
+    elif not out["gaps"]:
+        out["notes"].append("The windows cover the whole day, so the night value is never used.")
+    elif day:
+        out["notes"].append(f"Night runs {_join([fmt_span(g) for g in out['gaps']])}, every day.")
+    else:
+        out["notes"].append(f"No window covers {_join([fmt_span(g) for g in out['gaps']])}. "
+                            "The night value is used then.")
+    return out
+
+
+def _sun_plan(cfg, ts, tz=None):
     loc = cfg["location"]
     lat, lon = loc.get("lat"), loc.get("lon")
     if lat is None or lon is None:
-        plan = _fixed_plan(cfg, ts)
+        plan = _fixed_plan(cfg, ts, tz)
         plan.note = "no location set, so fixed times are used"
         return plan
     i = cfg["sun_profile"]
@@ -269,9 +400,9 @@ def _sun_plan(cfg, ts):
     if after and day.key != night.key:
         plan.next_at = after[0][0]
         plan.next_slot = day if after[0][1] == "rise" else night
-    local_today = datetime.fromtimestamp(ts).date()
+    local_today = _local(ts, tz).date()
     for t, kind in events:
-        if datetime.fromtimestamp(t).date() == local_today:
+        if _local(t, tz).date() == local_today:
             if kind == "rise" and plan.sunrise is None:
                 plan.sunrise = t
             elif kind == "set" and plan.sunset is None:
@@ -281,8 +412,10 @@ def _sun_plan(cfg, ts):
     return plan
 
 
-def plan_at(cfg, ts):
-    return _sun_plan(cfg, ts) if cfg["mode"] == "sun" else _fixed_plan(cfg, ts)
+def plan_at(cfg, ts, tz=None):
+    """The profile for the moment ts and when it next changes. tz is for tests and tools; the app
+    leaves it out and gets the computer's own clock, daylight saving included."""
+    return _sun_plan(cfg, ts, tz) if cfg["mode"] == "sun" else _fixed_plan(cfg, ts, tz)
 
 
 # ---------- easing ----------
@@ -331,8 +464,9 @@ class Easer:
 class Schedule:
     """Plan + easing. The capture engine calls update() about once a second."""
 
-    def __init__(self, cfg=None):
+    def __init__(self, cfg=None, tz=None):
         self.cfg = clean(cfg)
+        self.tz = tz
         self.easer = Easer()
         self._slot = None
         self._from_name = None
@@ -346,7 +480,9 @@ class Schedule:
         Easing only matters for the video, so it runs while recording. When not recording,
         changes apply straight away so the preview shows the new setting immediately.
         """
-        plan = plan_at(self.cfg, now)
+        # Worked out afresh from the clock on every call, so a session of any length (and one that
+        # crosses midnight or a daylight-saving change) is always on the right profile.
+        plan = plan_at(self.cfg, now, self.tz)
         if self._slot is None or plan.slot.key != self._slot.key:
             self._from_name = self._slot.name if self._slot else None
         self._slot = plan.slot

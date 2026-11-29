@@ -17,8 +17,8 @@ from rewnd.config import ASPECTS
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 FONT_FILES = {
     "mono": "JetBrainsMono-Bold.ttf",
-    "sans": "Inter-SemiBold.ttf",
-    "sans-bold": "Inter-Bold.ttf",
+    "sans": "AtkinsonHyperlegibleNext-SemiBold.ttf",
+    "sans-bold": "AtkinsonHyperlegibleNext-Bold.ttf",
 }
 
 
@@ -167,7 +167,10 @@ def font(kind, px):
         return ImageFont.load_default()
 
 
-def hex_rgb(h, fallback=(200, 241, 53)):
+BRAND_ACCENT = "#F52798"   # rewnd.dev magenta, the default overlay colour (config.BRAND_ACCENT)
+
+
+def hex_rgb(h, fallback=(245, 39, 152)):
     try:
         h = h.lstrip("#")
         return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -204,18 +207,17 @@ def _pill(text, kind, px, accent, opacity, dot=False, rewind_icon=False, wordmar
         r = px * 0.22
         d.ellipse([x, cy - r, x + 2 * r, cy + r], fill=accent + (alpha,))
         x += icon_w
-    if rewind_icon:  # round-stroke chevrons, same drawing as the app logo
-        s = px * 0.28
-        lw = max(2, int(px * 0.13))
-        for i in range(2):
-            ox = x + px * 0.08 + i * px * 0.42
-            pts = [(ox + s, cy - s), (ox, cy), (ox + s, cy + s)]
+    if rewind_icon:  # the rewnd.dev double chevron, in the proportions of assets/logo.svg (24 box)
+        k = px * 1.1 / 24.0
+        lw = max(2, round(2.6 * k))
+        for first_x in (11, 19):
+            pts = [(x + (first_x - 3) * k, cy - 6 * k), (x + (first_x - 9) * k, cy), (x + (first_x - 3) * k, cy + 6 * k)]
             d.line(pts, fill=accent + (alpha,), width=lw, joint="curve")
             for (px_, py_) in (pts[0], pts[2]):
                 d.ellipse([px_ - lw / 2, py_ - lw / 2, px_ + lw / 2, py_ + lw / 2], fill=accent + (alpha,))
         x += icon_w
     ty = (h - (bottom + top)) / 2
-    if wordmark:  # "rewnd" with the vowel in lime, like the klokd/errnd wordmarks
+    if wordmark:  # "rewnd" with the vowel in the accent colour
         for part, col in (("r", ink), ("e", accent), ("wnd", ink)):
             d.text((x - left, ty), part, font=f, fill=col + (alpha,))
             x += f.getlength(part)
@@ -263,8 +265,8 @@ def draw_overlays(img, ov, elapsed=0.0, wall=None):
     base = short * 0.042 * float(ov.get("scale", 1.0))
     margin = int(short * 0.035)
     gap = int(base * 0.35)
-    accent = hex_rgb(ov.get("accent", "#C8F135"))
-    ink = hex_rgb(ov.get("text_color") or ov.get("accent", "#C8F135"))
+    accent = hex_rgb(ov.get("accent", BRAND_ACCENT))
+    ink = hex_rgb(ov.get("text_color") or ov.get("accent", BRAND_ACCENT))
     opacity = float(ov.get("pill_opacity", 0.55))
 
     stacks = {}

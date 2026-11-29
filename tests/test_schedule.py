@@ -32,7 +32,7 @@ def at(h, m=0, d=(2026, 11, 27)):
 def test_fixed_ranges_and_night_fallback():
     cfg = sched(profiles=[{"name": "day", "start": "08:00", "end": "16:00", "value": -7},
                           {"name": "late", "start": "22:00", "end": "02:00", "value": -3}],
-                night_value=-4)
+                night_value=-4, mode="fixed")
     assert schedule.fixed_slot_at(cfg, at(8)).name == "day"
     assert schedule.fixed_slot_at(cfg, at(15, 59)).name == "day"
     assert schedule.fixed_slot_at(cfg, at(16)).name == "night"       # end is exclusive
@@ -217,7 +217,7 @@ def test_v1_1_0_config_loads_with_nothing_lost(tmp_path):
     cfg = config.load(p)
     for section, values in v11.items():
         assert cfg[section] == values, section          # nothing dropped, reset or retyped
-    assert set(cfg) == set(v11) | {"exposure_schedule"}
+    assert set(cfg) == set(v11) | {"exposure_schedule", "config_version"}
     assert cfg["exposure_schedule"] == config.DEFAULTS["exposure_schedule"]
     assert cfg["camera"]["exposure_mode"] == "manual" and cfg["camera"]["exposure"] == 37.5
     assert schedule.clean(cfg["exposure_schedule"]) == cfg["exposure_schedule"]
