@@ -42,8 +42,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
-      - name: Build
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
         run: python build.py
+
+      - name: Install Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build app and installer (Windows)
+        if: runner.os == 'Windows'
+        run: python build.py --installer
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -57,3 +70,8 @@ jobs:
       - name: Attach to release
         shell: bash
         run: gh release upload "$TAG" "${{ matrix.asset }}" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Attach installer to release (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: gh release upload "$TAG" dist/rewnd-setup.exe --clobber --repo "$GITHUB_REPOSITORY"

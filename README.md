@@ -8,7 +8,8 @@ A free webcam timelapse app for Windows and Linux. Everything stays on your comp
 
 **[Get the latest release →](https://github.com/z3zZ/rewnd/releases/latest)**
 
-- **Windows:** download `rewnd-windows.zip`, unzip it anywhere, and run `rewnd.exe`. Windows may show a SmartScreen warning because the app isn't code-signed: click *More info → Run anyway*.
+- **Windows:** download `rewnd-setup.exe` and double-click it. The installer needs no admin rights and adds rewnd to the Start menu; installing a newer version over the top keeps your settings and sessions. Windows may show a SmartScreen warning because the app isn't code-signed: click *More info → Run anyway*.
+- **Windows, no install:** download `rewnd-windows.zip`, unzip it anywhere, and run `rewnd.exe`.
 - **Linux:** download `rewnd-linux.tar.gz`, extract it, and run `./rewnd/rewnd`.
 
 No Python, no ffmpeg, no account needed. Everything stays on your computer.
@@ -63,6 +64,8 @@ python build.py
 ```
 
 Zip up `dist/rewnd/` and send it. On Windows they run `rewnd.exe`.
+
+For the Windows setup wizard, install [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `python build.py --installer`. It writes `dist/rewnd-setup.exe` from [installer/rewnd.iss](installer/rewnd.iss).
 
 ## Using it
 
