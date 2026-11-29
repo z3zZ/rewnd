@@ -1,4 +1,5 @@
-"""Settings for the "scheduled" exposure mode: profiles, the night value, sunrise/sunset, easing.
+"""Settings for the "scheduled" exposure mode: the day window or custom windows, the night value,
+sunrise/sunset, easing.
 
 Shown under the exposure mode switch in the camera section while "scheduled" is picked.
 """
@@ -47,6 +48,7 @@ class ValueField(QLineEdit):
         v.setNotation(QDoubleValidator.StandardNotation)
         v.setLocale(QLocale.c())  # always "." for decimals, whatever the system language
         self.setValidator(v)
+        self.setObjectName("Num")   # numbers are set in the mono face
         self.setFixedWidth(62)
         self.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.setToolTip(f"Exposure in stops, from {schedule.MIN_STOPS:g} to {schedule.MAX_STOPS:g}. "
@@ -87,7 +89,11 @@ class SchedulePanel(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(10)
 
-        self.mode = Segmented([("fixed times", "fixed"), ("sunrise / sunset", "sun")], sched_cfg.get("mode"))
+        self.mode = Segmented([("day + night", "day"), ("custom", "fixed"), ("sunrise", "sun")],
+                              sched_cfg.get("mode"))
+        self.mode.setToolTip("day + night: one day window, night is everything else.\n"
+                             "custom: several windows with their own times.\n"
+                             "sunrise: the day profile runs from sunrise to sunset.")
         self.mode.changed.connect(self._set_mode)
         box.addWidget(self.mode)
         self.mode_hint = label("", "Faint")
@@ -132,24 +138,29 @@ class SchedulePanel(QWidget):
         sb.addWidget(self.sun_label)
         box.addWidget(self.sun_box)
 
-        box.addWidget(label("profiles", "FieldLabel"))
+        self.cards_label = label("profiles", "FieldLabel")
+        box.addWidget(self.cards_label)
         self.cards = QVBoxLayout()
         self.cards.setSpacing(6)
         box.addLayout(self.cards)
-        add = QPushButton("+ add profile")
-        add.setObjectName("Ghost")
-        add.clicked.connect(self._add_profile)
-        box.addWidget(add, 0, Qt.AlignLeft)
-        self.overlap = label("", "Faint")
-        self.overlap.setWordWrap(True)
-        box.addWidget(self.overlap)
+        self.add_btn = QPushButton("+ add profile")
+        self.add_btn.setObjectName("Ghost")
+        self.add_btn.clicked.connect(self._add_profile)
+        box.addWidget(self.add_btn, 0, Qt.AlignLeft)
+        self.range_errors = label("", "Warn")     # overlaps, windows with no length
+        self.range_errors.setWordWrap(True)
+        box.addWidget(self.range_errors)
+        self.range_notes = label("", "Faint")      # when the night value applies
+        self.range_notes.setWordWrap(True)
+        box.addWidget(self.range_notes)
 
         r = QHBoxLayout()
         r.setSpacing(8)
         night_lab = label("night", "FieldLabel")
         night_lab.setToolTip("Used whenever no profile's time range applies.")
         r.addWidget(night_lab)
-        r.addWidget(label("outside every range", "Faint"))
+        self.night_hint = label("", "Faint")
+        r.addWidget(self.night_hint)
         r.addStretch(1)
         self.night = ValueField(sched_cfg.get("night_value", schedule.DEFAULT_NIGHT))
         self.night_shutter = label("", "Mono")
@@ -194,6 +205,8 @@ class SchedulePanel(QWidget):
                 item.widget().deleteLater()
         self.time_rows = []
         self.card_warns = []
+        self.card_frames = []
+        self.remove_btns = []
         for i, p in enumerate(self.cfg["profiles"]):
             self.cards.addWidget(self._card(i, p))
         self._sync_day_combo()
@@ -216,6 +229,8 @@ class SchedulePanel(QWidget):
         rm.setToolTip("Remove this profile")
         rm.clicked.connect(lambda _=False, i=i: self._remove(i))
         top.addWidget(rm)
+        self.remove_btns.append(rm)
+        self.card_frames.append(card)
         v.addLayout(top)
 
         row = QHBoxLayout()
@@ -226,7 +241,8 @@ class SchedulePanel(QWidget):
         tl.setSpacing(4)
         start, end = time_edit(p["start"]), time_edit(p["end"])
         start.setToolTip("Starts at")
-        end.setToolTip("Ends at. An end before the start runs past midnight.")
+        end.setToolTip("Ends at. An end earlier than the start runs past midnight into the next day, "
+                       "so 17:00 to 08:00 is fifteen hours.")
         start.timeChanged.connect(lambda t, i=i: self._edit(i, "start", t.toString("HH:mm")))
         end.timeChanged.connect(lambda t, i=i: self._edit(i, "end", t.toString("HH:mm")))
         tl.addWidget(start)
@@ -280,29 +296,20 @@ class SchedulePanel(QWidget):
         self._changed()
 
     def _check_ranges(self):
-        """Flag empty ranges, and say who wins where ranges overlap."""
-        covered = {}
-        overlaps = set()
-        sun = self.cfg.get("mode") == "sun"
-        for i, p in enumerate(self.cfg["profiles"]):
-            s, e = schedule.parse_time(p["start"]), schedule.parse_time(p["end"])
-            if i < len(self.card_warns):
-                self.card_warns[i].setText("start and end are the same, so this never runs")
-                self.card_warns[i].setVisible(s == e and not sun)
-            if s is None or e is None or s == e:
-                continue
-            mins = range(s, e) if s < e else list(range(s, 1440)) + list(range(0, e))
-            for m in mins[::5]:
-                if m in covered and covered[m] != i:
-                    overlaps.add((covered[m], i))
-                covered.setdefault(m, i)
-        if overlaps and not sun:
-            names = sorted({self.cfg["profiles"][a]["name"] for a, _ in overlaps})
-            self.overlap.setText("Some ranges overlap. Where they do, the profile higher in the list "
-                                 f"wins ({', '.join(names)}).")
-            self.overlap.show()
-        else:
-            self.overlap.hide()
+        """Say plainly what's wrong with the windows (overlaps, no length) and when night applies."""
+        res = schedule.check_windows(self.cfg)
+        for i, warn in enumerate(self.card_warns):
+            warn.setText("start and end are the same, so this never runs")
+            warn.setVisible(i in res["empty"])
+        self.range_errors.setText("\n".join(res["errors"]))
+        self.range_errors.setVisible(bool(res["errors"]))
+        notes = list(res["notes"])
+        extra = len(self.cfg["profiles"]) - 1
+        if self.cfg.get("mode") == "day" and extra > 0:
+            notes.append(f"Your other {extra} profile{'s are' if extra > 1 else ' is'} kept for the "
+                         "custom mode and not used here.")
+        self.range_notes.setText(" ".join(notes))
+        self.range_notes.setVisible(bool(notes))
 
     # ---------- settings ----------
 
@@ -312,6 +319,10 @@ class SchedulePanel(QWidget):
 
     def _set_mode(self, mode):
         self.cfg["mode"] = mode
+        if mode == "day" and not self.cfg["profiles"]:   # the day mode needs its one window
+            self.cfg["profiles"].append({"name": "day", "start": "08:00", "end": "16:00",
+                                         "value": schedule.DEFAULT_DAY})
+            self._build_cards()
         self._sync()
         self._check_ranges()
         if mode == "sun" and self.cfg["location"].get("lat") is None:
@@ -344,16 +355,29 @@ class SchedulePanel(QWidget):
         self.day_combo.blockSignals(False)
 
     def _sync(self):
-        sun = self.cfg.get("mode") == "sun"
+        mode = self.cfg.get("mode")
+        sun, day = mode == "sun", mode == "day"
         self.sun_box.setVisible(sun)
         for w in self.time_rows:
             w.setVisible(not sun)
+        for i, card in enumerate(self.card_frames):   # the day mode shows only its one window
+            card.setVisible(not day or i == 0)
+        for rm in self.remove_btns:
+            rm.setVisible(not day)
+        self.add_btn.setVisible(not day)
+        self.cards_label.setText("day window" if day else "profiles")
+        self.night_hint.setText("everything else" if day else
+                                "sunset to sunrise" if sun else "outside every window")
         self.night_shutter.setText(schedule.shutter_text(self.cfg.get("night_value", schedule.DEFAULT_NIGHT)))
         if sun:
             self.mode_hint.setText("The profile you pick runs from sunrise to sunset; night runs the rest. "
                                    "Each profile's own times are ignored.")
+        elif day:
+            self.mode_hint.setText("Set when the day runs. Night covers everything else, so an overnight "
+                                   "recording is always right, however many midnights it crosses.")
         else:
-            self.mode_hint.setText("Each profile runs in its time range. Night covers the rest of the day.")
+            self.mode_hint.setText("Each profile runs in its own window, by the clock, every day. A window "
+                                   "can run past midnight. Night covers whatever no window does.")
         self._show_location()
         self._refresh_sun()
         self._show_state()
