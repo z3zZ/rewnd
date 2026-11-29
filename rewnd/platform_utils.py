@@ -83,6 +83,28 @@ class KeepAwake:
             pass
 
 
+def set_titlebar_colour(widget, background, text, dark=True):
+    """Colour a window's title bar to match the app (Windows 11; older Windows just gets the
+    dark/light switch). Other systems draw their own title bars, so this does nothing there."""
+    if not IS_WINDOWS:
+        return
+    try:
+        import ctypes
+
+        def colorref(hex_):
+            h = hex_.lstrip("#")
+            return ctypes.c_int(int(h[4:6] + h[2:4] + h[0:2], 16))   # 0x00BBGGRR
+
+        hwnd = int(widget.winId())
+        dwm = ctypes.windll.dwmapi
+        for attr, value in ((20, ctypes.c_int(1 if dark else 0)),    # DWMWA_USE_IMMERSIVE_DARK_MODE
+                            (35, colorref(background)),              # DWMWA_CAPTION_COLOR
+                            (36, colorref(text))):                   # DWMWA_TEXT_COLOR
+            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value))
+    except Exception:
+        pass
+
+
 def free_space(path):
     try:
         p = Path(path).expanduser()

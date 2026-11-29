@@ -35,6 +35,7 @@ class MainWindow(QMainWindow):
         self.cfg = cfg
         self.accent = cfg["ui"]["accent"]
         self.setWindowTitle(APP_NAME)
+        theme.style_titlebar(self)
         self.resize(1360, 860)
         self.setMinimumSize(1080, 680)
         self.keep_awake = KeepAwake()
@@ -171,6 +172,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         theme.apply(self.cfg["ui"].get("theme", "black"), self.cfg["ui"].get("accent", theme.DEFAULT_ACCENT))
         QApplication.instance().setStyleSheet(theme.stylesheet())
+        theme.style_titlebar(self)
         self.wordmark.retheme()
         self.logo.update()
         self.record.retheme()

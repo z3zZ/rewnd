@@ -27,4 +27,5 @@ rewnd = "rewnd.app:main"
 include = ["rewnd*"]
 
 [tool.setuptools.package-data]
-rewnd = ["assets/fonts/*", "assets/icons/*"]
+rewnd = ["assets/*.svg", "assets/*.png", "assets/*.ico", "assets/fonts/*", "assets/icons/*.svg",
+         "assets/icons/app/*"]

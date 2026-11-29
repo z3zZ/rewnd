@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QProgressBar, QPush
 from rewnd import exporter, imaging
 from rewnd.platform_utils import open_path, reveal
 from rewnd.session import FRAME_RE
-from rewnd.ui import forms
+from rewnd.ui import forms, theme
 from rewnd.ui.widgets import GlassBackdrop, PreviewView, cv_to_qimage, label
 
 
@@ -85,6 +85,7 @@ class ExportDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(f"rewnd · export · {session.title.lower()}")
         self.resize(1180, 760)
+        theme.style_titlebar(self)
         self.session = session
         self.accent = accent
         m = session.meta

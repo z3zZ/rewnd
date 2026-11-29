@@ -112,6 +112,7 @@ class ColourPopup(QFrame):
         row.setSpacing(8)
         self.hex = QLineEdit()
         self.hex.setValidator(QRegularExpressionValidator(QRegularExpression(r"#?[0-9A-Fa-f]{0,6}")))
+        self.hex.setObjectName("Num")
         self.hex.setFixedWidth(96)
         row.addWidget(self.hex)
         row.addStretch(1)

@@ -21,7 +21,7 @@ Point any webcam at your desk, hit record, and work. rewnd takes a shot every fe
 - **One-click vertical video.** 9:16, 1:1, 4:5 or 16:9, cropped to fill (with a slider to choose what's in frame) or fitted over a blurred copy of the shot.
 - **Fit to length.** Recorded for 6 hours? Ask for a 30 second video and rewnd picks the frames for you. No more speeding up and dropping frames by hand. Or use every frame at 24, 30 or 60 fps.
 - **Overlays.** A real-time stopwatch, the time of day, your own caption, and a small rewnd tag. Pick the corner, size and background, plus a primary colour (dots and icons) and a secondary colour (text) from a colour wheel.
-- **Three themes.** *black* (flat deep black and lime), *light* (its inverse) and *aero* (glossy Frutiger Aero glass), plus any accent colour from the wheel in the top bar.
+- **Three themes.** *black* (near-black with a magenta accent, the [rewnd.dev](https://rewnd.dev) look), *light* (its inverse) and *aero* (glossy Frutiger Aero glass), plus any accent colour from the wheel in the top bar.
 - **Fix the camera, not just the video.** Mirror (for webcams that flip you), upside down, rotate, brightness, contrast, saturation, warmth. All of it is non-destructive, so you can change your mind and re-export later.
 - **Camera control.** Manual focus (turn autofocus off and set it with a slider, so the shot stops pulsing in and out of focus), a low-light boost, and on Windows the camera's own driver settings window.
 - **Exposure that handles bright screens.** *Protect* (the default) lowers the exposure until monitors and windows stop blowing out to white. *Manual* gives you a slider. *Scheduled* sets it by time of day, or by sunrise and sunset, easing each change in over 25 minutes so the video doesn't flash. *HDR* takes 2–3 exposures per frame and blends them, like a phone does, so the screens and the room both keep their detail.
@@ -78,9 +78,11 @@ Sessions are saved in `~/Timelapses/<date_time>/`: the raw frames in `frames/`, 
 
 ## Scheduled exposure
 
-For sessions that run from daylight into the evening, set the camera's exposure to **scheduled**.
+For sessions that run from daylight into the evening, or right through the night, set the camera's exposure to **scheduled**.
 
-- **Profiles** each have a name, a time range and an exposure you type in. A range that ends before it starts (22:00–02:00) runs past midnight. Where ranges overlap, the one higher in the list wins. Outside every range, **night** applies.
+- **Day + night** (the default) needs one thing: when the day runs, for example 08:00–16:00. The night value covers everything else, so a 21:00–09:00 recording, or one that runs for days, is always on the right profile.
+- **Custom** gives each profile its own name, time window and exposure. A window that ends before it starts (17:00–08:00) runs past midnight into the next day. Outside every window, **night** applies. rewnd tells you if two windows overlap (the one higher in the list is used) and which hours no window covers.
+- The profile is worked out from the clock every second, not from when the recording started, and it follows the clock on the wall through daylight-saving changes.
 - **Sunrise / sunset** runs the profile you pick while the sun is up and night the rest of the time. rewnd asks the computer where it is (Windows location service, or GeoClue on Linux) only in this mode, or you can type a city or coordinates such as `51.5, -0.12`. The city list is built in, so nothing is looked up online.
 - **Exposure values are in stops**: the shutter is open for 2^value seconds, so `-6` is 1/64 s, `-7` is half as bright and `-5` twice as bright. Decimals are fine, and the same number means the same thing on Windows and Linux.
 - **Easing.** A switch starts at its time and glides to the new value over the ease time (25 minutes by default). While you're not recording, changes apply straight away so the preview shows them. Shots always stay on their interval: rewnd changes the camera just after a shot, not just before one.
@@ -114,9 +116,9 @@ REWND_FAKE_CAMERA=1 python -m rewnd   # run with a demo camera, no webcam needed
 REWND_FAKE_CAMERA=1 REWND_FAKE_NO_EXPOSURE=1 python -m rewnd   # ...one that can't set its exposure
 ```
 
-Design follows the klokd / errnd family: flat deep black, JetBrains Mono, lime `#C8F135` accents.
+Design follows [rewnd.dev](https://rewnd.dev): near-black `#0A0A0A` surfaces, a magenta `#F52798` accent, JetBrains Mono for the wordmark and numbers, Atkinson Hyperlegible Next for text. The logo is `rewnd/assets/logo.svg`; `python tools/make_icons.py` regenerates every app icon from it.
 
-Fonts: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both under the SIL Open Font License (see `rewnd/assets/fonts`).
+Fonts: [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both bundled and under the SIL Open Font License (see `rewnd/assets/fonts`).
 
 ## License
 
