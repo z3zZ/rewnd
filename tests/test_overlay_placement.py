@@ -63,3 +63,15 @@ def test_inset_moves_top_and_bottom_overlays_towards_the_middle():
 def test_inset_survives_a_damaged_value(bad):
     m = imaging.overlay_margins(*TALL, {"inset": bad})
     assert 0 < m["top"] <= int(1080 * 0.035) + round(1920 * imaging.MAX_INSET)
+
+
+def test_a_long_caption_slides_left_before_it_runs_under_the_buttons():
+    W, H = TALL
+    ov = dict(config.defaults()["overlay"], timer=False, watermark=False, safe_area="social", scale=0.8,
+              text="https://rewnd.dev LIVE ON WINDOWS + LINUX", text_position="bottom-left")
+    left, _, right, _ = drawn_box(ov, TALL)
+    assert right <= W * (1 - imaging.SOCIAL_SAFE["right"]) + 1     # clear of the button column
+    assert int(W * 0.035) <= left < W * imaging.SOCIAL_SAFE["left"]   # it gave up some left inset to fit
+    # a caption wider than the whole frame still starts on the frame
+    huge = drawn_box(dict(ov, scale=3.0), TALL)
+    assert huge[0] == 0

@@ -798,10 +798,15 @@ class CaptureEngine(threading.Thread):
                 last_good = now
                 with self._lock:
                     self._latest, self._latest_ts = frame, now
-                self._meter(frame, now)
-                self._update_schedule(now)
                 warmed = now - self._opened_at >= self.WARMUP_SECONDS
-                if self.session is not None and warmed and now >= self.next_shot and now >= self._settle_until:
+                due = self.session is not None and warmed and now >= self.next_shot
+                # Highlight protection waits while a shot is due. Each of its steps holds shots back
+                # until the exposure has landed, and it steps again almost as soon as that's over,
+                # so a camera slower than that short gap could go without a shot until it finished.
+                if not due:
+                    self._meter(frame, now)
+                self._update_schedule(now)
+                if due and now >= self._settle_until:
                     if self.hdr_active():
                         frame = self._hdr_frame(frame)
                     self._save_shot(frame, now)

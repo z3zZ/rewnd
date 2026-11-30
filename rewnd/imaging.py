@@ -271,6 +271,11 @@ def _anchor(pos, w, h, W, H, m):
         x = W - w - m["right"]
     else:
         x = (W - w) // 2
+    # A pill too wide for the space between the side margins gives up the left one first, so a
+    # long caption slides towards the edge instead of running under the buttons or off the frame.
+    edge = int(min(W, H) * 0.035)
+    x = min(x, W - w - m["right"])
+    x = max(x, min(edge, max(0, (W - w) // 2)))
     y = m["top"] if vert == "top" else H - h - m["bottom"]
     return int(x), int(y)
 
