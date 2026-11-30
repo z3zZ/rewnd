@@ -249,6 +249,25 @@ def overlay_section(ov, on_change, accent, expanded=True):
     sec.form.addWidget(label("caption", "FieldLabel"))
     sec.add(row)
 
+    safe = Toggle(ov.get("safe_area") == "social", accent)
+
+    def sa(v):
+        ov["safe_area"] = "social" if v else "off"
+        on_change()
+    safe.toggled.connect(sa)
+    sec.row("keep clear of app buttons", safe,
+            "On tall 9:16 videos, moves the overlays inside the area TikTok, Reels and Shorts "
+            "leave uncovered, so their buttons and captions never sit on top of yours.")
+
+    inset = SliderRow("move towards the middle", 0, 35, int(round(float(ov.get("inset", 0) or 0) * 100)),
+                      fmt="{}%", reset=0)
+
+    def ins(v):
+        ov["inset"] = v / 100.0
+        on_change()
+    inset.changed.connect(ins)
+    sec.add(inset)
+
     scale = SliderRow("size", 50, 200, int(float(ov.get("scale", 1.0)) * 100), fmt="{}%", reset=100)
 
     def s(v):

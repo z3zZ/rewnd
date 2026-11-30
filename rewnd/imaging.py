@@ -116,13 +116,16 @@ def output_size(src_w, src_h, aspect="original", size=1080):
     return _even(w), _even(h)
 
 
+BLUR_SHRINK = 8
+
+
 def frame_to(img, out_w, out_h, fit="crop", offset=0.0):
     """Fill an out_w x out_h canvas from img, either by cropping or by fitting with a blurred fill."""
     sh, sw = img.shape[:2]
     target = out_w / out_h
     src = sw / sh
 
-    def cover(image):
+    def cover(image, w=out_w, h=out_h):
         ih, iw = image.shape[:2]
         if iw / ih > target:
             cw = int(round(ih * target))
@@ -136,16 +139,19 @@ def frame_to(img, out_w, out_h, fit="crop", offset=0.0):
             y0 = int(round(slack / 2 + offset * slack / 2))
             y0 = max(0, min(slack, y0))
             image = image[y0:y0 + ch, :]
-        interp = cv2.INTER_AREA if image.shape[1] > out_w else cv2.INTER_LINEAR
-        return cv2.resize(image, (out_w, out_h), interpolation=interp)
+        interp = cv2.INTER_AREA if image.shape[1] > w else cv2.INTER_LINEAR
+        return cv2.resize(image, (w, h), interpolation=interp)
 
     if fit != "blur" or abs(src - target) < 0.01:
         return cover(img)
 
+    # The fill is blurred until no detail is left, so it is built at 1/8 size and scaled up:
+    # the same picture for a tiny fraction of the work a full-size blur takes on every shot.
+    bw, bh = max(8, out_w // BLUR_SHRINK), max(8, out_h // BLUR_SHRINK)
     small = cv2.resize(img, (max(8, sw // 8), max(8, sh // 8)), interpolation=cv2.INTER_AREA)
-    bg = cover(small)
-    bg = cv2.GaussianBlur(bg, (0, 0), sigmaX=max(out_w, out_h) / 40)
-    bg = (bg.astype(np.float32) * 0.55).astype(np.uint8)
+    bg = cv2.GaussianBlur(cover(small, bw, bh), (0, 0), sigmaX=max(bw, bh) / 40)
+    bg = cv2.resize(bg, (out_w, out_h), interpolation=cv2.INTER_CUBIC)
+    bg = cv2.convertScaleAbs(bg, alpha=0.55)
 
     k = min(out_w / sw, out_h / sh)
     fw, fh = max(2, int(round(sw * k))), max(2, int(round(sh * k)))
@@ -185,6 +191,7 @@ def format_elapsed(seconds):
     return f"{h:02d}:{m:02d}:{s:02d}"
 
 
+@lru_cache(maxsize=256)
 def _pill(text, kind, px, accent, opacity, dot=False, rewind_icon=False, wordmark=False, alpha=255, ink=None):
     ink = ink or accent
     f = font(kind, px)
@@ -226,15 +233,50 @@ def _pill(text, kind, px, accent, opacity, dot=False, rewind_icon=False, wordmar
     return im
 
 
-def _anchor(pos, w, h, W, H, margin):
+@lru_cache(maxsize=256)
+def _pill_layers(*args, **kw):
+    """A pill ready to composite: its colour as BGR and its alpha, both uint16."""
+    rgba = np.asarray(_pill(*args, **kw))
+    return rgba[..., 2::-1].astype(np.uint16), rgba[..., 3:4].astype(np.uint16)
+
+
+# Where TikTok, Reels and Shorts draw their own interface over a 9:16 video, as a share of the
+# frame: tabs and search along the top, the caption and sound at the bottom, the like, comment
+# and share buttons down the right. Overlays kept inside these are never covered.
+SOCIAL_SAFE = {"top": 0.13, "bottom": 0.22, "left": 0.055, "right": 0.15}
+MAX_INSET = 0.35
+
+
+def overlay_margins(W, H, ov):
+    """Distance of the overlays from each edge of a W x H frame, in pixels."""
+    edge = int(min(W, H) * 0.035)
+    m = {side: edge for side in SOCIAL_SAFE}
+    if ov.get("safe_area") == "social" and H >= W * 1.6:   # only tall videos get app chrome on top
+        for side, share in SOCIAL_SAFE.items():
+            m[side] = max(edge, int(round((H if side in ("top", "bottom") else W) * share)))
+    try:
+        inset = min(MAX_INSET, max(0.0, float(ov.get("inset", 0) or 0)))
+    except (TypeError, ValueError):
+        inset = 0.0
+    m["top"] += int(round(H * inset))
+    m["bottom"] += int(round(H * inset))
+    return m
+
+
+def _anchor(pos, w, h, W, H, m):
     vert, horiz = pos.split("-")
     if horiz == "left":
-        x = margin
+        x = m["left"]
     elif horiz == "right":
-        x = W - w - margin
+        x = W - w - m["right"]
     else:
         x = (W - w) // 2
-    y = margin if vert == "top" else H - h - margin
+    # A pill too wide for the space between the side margins gives up the left one first, so a
+    # long caption slides towards the edge instead of running under the buttons or off the frame.
+    edge = int(min(W, H) * 0.035)
+    x = min(x, W - w - m["right"])
+    x = max(x, min(edge, max(0, (W - w) // 2)))
+    y = m["top"] if vert == "top" else H - h - m["bottom"]
     return int(x), int(y)
 
 
@@ -263,7 +305,7 @@ def draw_overlays(img, ov, elapsed=0.0, wall=None):
     H, W = img.shape[:2]
     short = min(W, H)
     base = short * 0.042 * float(ov.get("scale", 1.0))
-    margin = int(short * 0.035)
+    margins = overlay_margins(W, H, ov)
     gap = int(base * 0.35)
     accent = hex_rgb(ov.get("accent", BRAND_ACCENT))
     ink = hex_rgb(ov.get("text_color") or ov.get("accent", BRAND_ACCENT))
@@ -273,23 +315,25 @@ def draw_overlays(img, ov, elapsed=0.0, wall=None):
     for pos, kw in items:
         small = kw.pop("small", False)
         px = base * (0.72 if small else 1.0)
-        pill = _pill(kw.pop("text"), kw.pop("kind"), px, accent, opacity, ink=ink, **kw)
-        stacks.setdefault(pos, []).append(pill)
+        layers = _pill_layers(kw.pop("text"), kw.pop("kind"), px, accent, opacity, ink=ink, **kw)
+        stacks.setdefault(pos, []).append(layers)
 
-    canvas = None
+    # Pills are small, so only the pixels under each one are touched, not the whole frame.
     for pos, pills in stacks.items():
         offset = 0
         ordered = pills if pos.startswith("top") else list(reversed(pills))
-        for pill in ordered:
-            w, h = pill.size
-            x, y = _anchor(pos, w, h, W, H, margin)
+        for bgr, alpha in ordered:
+            h, w = alpha.shape[:2]
+            x, y = _anchor(pos, w, h, W, H, margins)
             y = y + offset if pos.startswith("top") else y - offset
             offset += h + gap
-            if canvas is None:
-                canvas = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).convert("RGBA")
-            canvas.alpha_composite(pill, (max(0, x), max(0, y)))
-    if canvas is not None:
-        img[:] = cv2.cvtColor(np.asarray(canvas.convert("RGB")), cv2.COLOR_RGB2BGR)
+            x, y = max(0, x), max(0, y)
+            w, h = min(w, W - x), min(h, H - y)
+            if w <= 0 or h <= 0:
+                continue
+            a = alpha[:h, :w]
+            under = img[y:y + h, x:x + w]
+            under[:] = ((under * (255 - a) + bgr[:h, :w] * a + 127) // 255).astype(np.uint8)
     return img
 
 

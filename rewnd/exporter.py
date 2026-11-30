@@ -1,5 +1,6 @@
 """Turn a session's frames into a finished MP4: pick frames, render each one, pipe to ffmpeg."""
 
+import os
 import subprocess
 import threading
 from collections import deque
@@ -19,6 +20,8 @@ CRF = {"high": 18, "balanced": 23, "small": 28}
 # The width is in output frames: 1.0 means each frame's blend just reaches its neighbours' centres.
 SMOOTH_WIDTH = {"off": 0.0, "light": 1.25, "strong": 2.0}
 MAX_BLEND = 16            # most shots blended into one frame; wider windows are sampled evenly
+MAX_WORKERS = 8
+FRAME_BUDGET = 1200 * 1024 * 1024   # rendered shots kept in memory at once, in bytes
 
 
 class ExportCancelled(Exception):
@@ -85,9 +88,9 @@ def blend(images, weights):
     if len(images) == 1:
         return images[0]
     acc = np.zeros(images[0].shape, np.float32)
-    for img, w in zip(images, weights):
-        acc = cv2.scaleAdd(img.astype(np.float32), float(w), acc)
-    return np.clip(acc + 0.5, 0, 255).astype(np.uint8)
+    for img, w in zip(images, weights):   # adds straight from uint8, with no float copy of each shot
+        cv2.addWeighted(img, float(w), acc, 1.0, 0.0, dst=acc, dtype=cv2.CV_32F)
+    return cv2.convertScaleAbs(acc)
 
 
 def describe(n_frames, exp):
@@ -159,29 +162,36 @@ def export(session, look, exp, ov, out_path=None, progress=None, cancel: threadi
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                             stderr=subprocess.PIPE, creationflags=NO_WINDOW)
 
-    # Each shot is rendered (orientation, colour, framing) once and kept for a while, because
-    # smooth motion blends every shot into several neighbouring video frames.
-    cache, cache_lock, cache_size = {}, threading.Lock(), 48
+    # Each shot is rendered (orientation, colour, framing) exactly once and kept until the video
+    # has moved past it, because smooth motion blends every shot into several neighbouring frames.
+    # A slot's lock makes a second thread that wants the same shot wait for it, not render it again.
+    cache, cache_lock = {}, threading.Lock()
 
     def base(i):
         with cache_lock:
-            img = cache.get(i)
-        if img is not None:
-            return img
-        raw = cv2.imread(str(frames[i]))
-        if raw is None:
-            raw = first
-        img = imaging.render(raw, look, exp, ov, overlays=False, ev=ev_of(frames[i]))
-        if img.shape[0] != H or img.shape[1] != W:
-            img = cv2.resize(img, (W, H))
+            slot = cache.get(i)
+            if slot is None:
+                slot = cache[i] = [threading.Lock(), None]
+        with slot[0]:
+            if slot[1] is None:
+                raw = cv2.imread(str(frames[i]))
+                if raw is None:
+                    raw = first
+                img = imaging.render(raw, look, exp, ov, overlays=False, ev=ev_of(frames[i]))
+                if img.shape[0] != H or img.shape[1] != W:
+                    img = cv2.resize(img, (W, H))
+                slot[1] = img
+            return slot[1]
+
+    def forget_before(i):
         with cache_lock:
-            cache[i] = img
-            while len(cache) > cache_size:
-                cache.pop(next(iter(cache)))
-        return img
+            for k in [k for k in cache if k < i]:
+                del cache[k]
 
     def render_one(smp):
-        img = blend([base(i) for i, _ in smp], [w for _, w in smp]).copy()
+        img = blend([base(i) for i, _ in smp], [w for _, w in smp])
+        if len(smp) == 1:
+            img = img.copy()   # the cached shot itself; overlays must not be drawn into it
         stamps_w = [(ts_of(frames[i]), w) for i, w in smp]
         stamps_w = [(t, w) for t, w in stamps_w if t is not None]
         if stamps_w and t0 is not None:
@@ -190,7 +200,7 @@ def export(session, look, exp, ov, out_path=None, progress=None, cancel: threadi
         else:
             ts, elapsed = None, 0.0
         imaging.draw_overlays(img, ov, elapsed, imaging.wall_time(ts))
-        return np.ascontiguousarray(img).tobytes()
+        return np.ascontiguousarray(img).data
 
     # Consecutive identical frames are rendered once and written several times.
     runs = []
@@ -200,21 +210,28 @@ def export(session, look, exp, ov, out_path=None, progress=None, cancel: threadi
         else:
             runs.append([smp, 1])
 
+    # As many frames in flight as the machine has cores for, held back when each frame blends so
+    # many shots that keeping them all in memory would be too much.
+    widest = max(len(smp) for smp in samples)
+    ahead = max(2, min(MAX_WORKERS + 2, FRAME_BUDGET // (W * H * 3 * widest)))
+    workers = max(1, min(MAX_WORKERS, os.cpu_count() or 4, ahead))
+
     written = 0
     last = None
     try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             pending = deque()
             it = iter(runs)
-            for _ in range(8):
+            for _ in range(ahead):
                 nxt = next(it, None)
                 if nxt is None:
                     break
-                pending.append((pool.submit(render_one, nxt[0]), nxt[1]))
+                pending.append((pool.submit(render_one, nxt[0]), nxt[1], nxt[0][0][0]))
             while pending:
                 if cancel is not None and cancel.is_set():
                     raise ExportCancelled()
-                fut, count = pending.popleft()
+                fut, count, lowest = pending.popleft()
+                forget_before(lowest)
                 last = fut.result()
                 for _ in range(count):
                     proc.stdin.write(last)
@@ -223,7 +240,7 @@ def export(session, look, exp, ov, out_path=None, progress=None, cancel: threadi
                     progress(written, total)
                 nxt = next(it, None)
                 if nxt is not None:
-                    pending.append((pool.submit(render_one, nxt[0]), nxt[1]))
+                    pending.append((pool.submit(render_one, nxt[0]), nxt[1], nxt[0][0][0]))
         for _ in range(hold):
             if cancel is not None and cancel.is_set():
                 raise ExportCancelled()
