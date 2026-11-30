@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rewnd"
-version = "1.3.2"
+version = "1.4.0"
 description = "Hours of work, rewound in seconds. A free, local webcam timelapse app for Windows and Linux."
 readme = "README.md"
 license = {file = "LICENSE"}
