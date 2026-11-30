@@ -57,3 +57,51 @@ def test_record_export_roundtrip(tmp_path, monkeypatch):
     d.close()
     w.close()
     assert config.CONFIG_PATH.exists()
+
+
+def test_open_folder_creates_missing_sessions_folder(tmp_path, monkeypatch):
+    """The sessions folder only exists after the first recording; "open folder" used to do nothing."""
+    from rewnd import platform_utils
+    opened = []
+    monkeypatch.setattr(platform_utils, "open_path", lambda p: opened.append(str(p)) or True)
+    target = tmp_path / "not" / "there" / "yet"
+    assert platform_utils.open_folder(target) is True
+    assert target.is_dir() and opened == [str(target)]
+    # a path that can't be a folder reports failure instead of doing nothing silently
+    blocker = tmp_path / "file.txt"
+    blocker.write_text("x")
+    assert platform_utils.open_folder(blocker / "sub") is False
+
+
+def test_library_folder_change_updates_config_and_record_tab(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QFileDialog
+    from rewnd import config
+    from rewnd.ui import library_page, theme
+    from rewnd.ui.main_window import MainWindow
+    monkeypatch.setenv("REWND_FAKE_CAMERA", "1")
+    monkeypatch.setenv("REWND_NO_UPDATE_CHECK", "1")
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
+    app = QApplication.instance() or QApplication([])
+    cfg = config.defaults()
+    cfg["capture"]["output_root"] = str(tmp_path / "old")
+    theme.apply("black", cfg["ui"]["accent"])
+    w = MainWindow(cfg)
+    try:
+        new = tmp_path / "new"
+        new.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(new)))
+        w.library.choose_root()
+        assert cfg["capture"]["output_root"] == str(new)
+        assert w.record.folder_label.toolTip() == str(new)
+        assert str(new) in w.library.sub.text()
+        # cancelling the dialog changes nothing
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: ""))
+        w.library.choose_root()
+        assert cfg["capture"]["output_root"] == str(new)
+        # open folder on a folder that isn't there yet creates it and opens it
+        opened = []
+        monkeypatch.setattr(library_page, "open_folder", lambda p: opened.append(p) or True)
+        w.library.open_root()
+        assert opened == [str(new)]
+    finally:
+        w.close()

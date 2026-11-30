@@ -20,6 +20,7 @@ def ffmpeg_exe():
 
 
 def open_path(path):
+    """Open a file or folder in the system's file manager / default app. True if it was handed over."""
     path = str(Path(path))
     try:
         if IS_WINDOWS:
@@ -29,8 +30,19 @@ def open_path(path):
             subprocess.Popen(["open", path])
         else:
             subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
     except Exception:
-        pass
+        return False
+
+
+def open_folder(path):
+    """Open a folder, creating it first if it isn't there yet (the sessions folder doesn't exist
+    until the first recording). False if it can't be created or opened."""
+    try:
+        Path(path).mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+    return open_path(path)
 
 
 def reveal(path):

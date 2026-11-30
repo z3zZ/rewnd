@@ -79,6 +79,7 @@ class MainWindow(QMainWindow):
         self.record.schedule_changed.connect(
             lambda: self.engine.set_exposure_schedule(self.cfg["exposure_schedule"]))
         self.library.export_requested.connect(self.open_export)
+        self.library.folder_chosen.connect(self._set_sessions_folder)
         self.record.ambient_changed.connect(self.backdrop.set_ambient)
 
         self._save_timer = QTimer(self)
@@ -185,6 +186,11 @@ class MainWindow(QMainWindow):
 
     def _update_clock(self):
         self.clock.setText(time.strftime("%H:%M"))
+
+    def _set_sessions_folder(self, folder):
+        """The sessions folder was changed from the library: same setting as "save sessions to"."""
+        self.record.set_output_root(folder)   # updates the config and the record tab, and saves
+        self.library.refresh()
 
     def go(self, i):
         self.tabs.button(i).setChecked(True)
