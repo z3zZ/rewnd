@@ -4,11 +4,11 @@ import cv2
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QPainterPath
 from PySide6.QtCore import QRectF
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QInputDialog, QMenu, QMessageBox,
+from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QInputDialog, QMenu, QMessageBox,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from rewnd import imaging
-from rewnd.platform_utils import open_path
+from rewnd.platform_utils import open_folder, open_path
 from rewnd.session import list_sessions
 from rewnd.ui import theme
 from rewnd.ui.widgets import FlowLayout, cv_to_qimage, label
@@ -154,6 +154,7 @@ class SessionCard(QFrame):
 
 class LibraryPage(QWidget):
     export_requested = Signal(object)
+    folder_chosen = Signal(str)   # the user picked a different sessions folder
 
     def __init__(self, cfg):
         super().__init__()
@@ -170,8 +171,14 @@ class LibraryPage(QWidget):
         col.addWidget(self.sub)
         head.addLayout(col, 1)
         open_btn = QPushButton("open folder")
-        open_btn.clicked.connect(lambda: open_path(self.cfg["capture"]["output_root"]))
+        open_btn.clicked.connect(self.open_root)
+        open_btn.setToolTip("Open the folder your sessions are saved in.")
         head.addWidget(open_btn)
+        change_btn = QPushButton("change folder…")
+        change_btn.clicked.connect(self.choose_root)
+        change_btn.setToolTip("Choose where new sessions are saved, and which folder the library shows. "
+                              "Sessions you've already recorded stay where they are.")
+        head.addWidget(change_btn)
         refresh = QPushButton("refresh")
         refresh.clicked.connect(self.refresh)
         head.addWidget(refresh)
@@ -188,6 +195,17 @@ class LibraryPage(QWidget):
         self.empty = label("no sessions yet. hit record and they'll show up here.", "Muted")
         self.empty.setAlignment(Qt.AlignCenter)
         root.addWidget(self.empty)
+
+    def open_root(self):
+        """Open the sessions folder. It is only created by the first recording, so make it if needed."""
+        root = self.cfg["capture"]["output_root"]
+        if not open_folder(root):
+            self.sub.setText(f"couldn't open {root}")
+
+    def choose_root(self):
+        d = QFileDialog.getExistingDirectory(self, "save sessions to", self.cfg["capture"]["output_root"])
+        if d and d != self.cfg["capture"]["output_root"]:
+            self.folder_chosen.emit(d)
 
     def refresh(self):
         while self.flow.count():

@@ -417,10 +417,14 @@ class RecordPage(QWidget):
     def _choose_folder(self):
         d = QFileDialog.getExistingDirectory(self, "save sessions to", self.cfg["capture"]["output_root"])
         if d:
-            self.cfg["capture"]["output_root"] = d
-            self.folder_label.setText(self._short_path(d))
-            self.folder_label.setToolTip(d)
-            self._changed()
+            self.set_output_root(d)
+
+    def set_output_root(self, d):
+        """Save new sessions in folder d. Also called when the folder is changed from the library."""
+        self.cfg["capture"]["output_root"] = str(d)
+        self.folder_label.setText(self._short_path(d))
+        self.folder_label.setToolTip(str(d))
+        self._changed()
 
     # ---------- camera list ----------
 
