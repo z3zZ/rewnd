@@ -184,3 +184,27 @@ def test_primary_and_secondary_overlay_colours():
     red = (img[..., 2] > 200) & (img[..., 1] < 60) & (img[..., 0] < 60)
     blue = (img[..., 0] > 200) & (img[..., 1] < 60) & (img[..., 2] < 60)
     assert red.sum() > 20 and blue.sum() > 100
+
+
+def test_capture_engine_does_not_shadow_thread_internals():
+    """CaptureEngine is a Thread, and Thread keeps private methods of its own. Python 3.12 (which
+    the released apps are built with) has Thread._stop(): an attribute of that name on the engine
+    made join() raise, so closing rewnd showed an error. Newer Pythons dropped the method, which is
+    why the names are listed here and not only looked up."""
+    import threading
+    from rewnd import camera
+    eng = camera.CaptureEngine()
+    internals = {"_stop", "_delete", "_bootstrap", "_bootstrap_inner", "_wait_for_tstate_lock",
+                 "_set_ident", "_set_tstate_lock", "_set_native_id", "_reset_internal_locks"}
+    internals |= {n for n in dir(threading.Thread) if callable(getattr(threading.Thread, n))}
+    assert not internals & set(vars(eng)) - {"run"}
+
+
+def test_capture_engine_shuts_down_and_joins(monkeypatch):
+    from rewnd import camera
+    monkeypatch.setattr(camera, "FAKE", True)
+    eng = camera.CaptureEngine()
+    eng.start()
+    eng.shutdown()
+    eng.join(timeout=5)
+    assert not eng.is_alive()

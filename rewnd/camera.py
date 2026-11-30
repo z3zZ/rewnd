@@ -302,7 +302,7 @@ class CaptureEngine(threading.Thread):
         self.on_error = on_error or (lambda *a: None)
 
         self._lock = threading.Lock()
-        self._stop = threading.Event()
+        self._quit = threading.Event()
         self._cmds = []
         self._latest = None
         self._latest_ts = 0.0
@@ -406,7 +406,7 @@ class CaptureEngine(threading.Thread):
         return max(0.0, self.next_shot - time.time())
 
     def shutdown(self):
-        self._stop.set()
+        self._quit.set()
 
     # ----- thread -----
 
@@ -764,7 +764,7 @@ class CaptureEngine(threading.Thread):
     def run(self):
         last_good = 0.0
         last_attempt = 0.0
-        while not self._stop.is_set():
+        while not self._quit.is_set():
             self._handle_cmds()
 
             if self._cap is None:
