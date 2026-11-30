@@ -43,6 +43,13 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setOrganizationName("rewnd")
+
+    from rewnd import single_instance
+    if single_instance.notify_running():
+        return  # rewnd is already open; it has been brought to the front
+    instance = single_instance.SingleInstance(parent=app)
+    instance.listen()
+
     theme.load_fonts()
     app.setFont(theme.ui_font(10))
     cfg = config.load()
@@ -53,6 +60,7 @@ def main():
     from rewnd.ui.main_window import MainWindow
     win = MainWindow(cfg)
     win.show()
+    instance.activated.connect(lambda: single_instance.bring_to_front(win))
     sys.exit(app.exec())
 
 
