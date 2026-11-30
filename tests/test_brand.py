@@ -89,7 +89,8 @@ def test_migration_keeps_every_other_setting(tmp_path):
     cfg = config.load(path)
     for section, values in src.items():
         expect = dict(values, accent=MAGENTA) if section == "ui" else values
-        assert cfg[section] == expect, section
+        # settings added since v1.1.0 arrive with their defaults; everything saved is kept
+        assert {k: cfg[section][k] for k in expect} == expect, section
 
 
 def test_damaged_or_odd_configs_still_load(tmp_path):

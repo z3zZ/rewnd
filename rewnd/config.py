@@ -86,6 +86,8 @@ DEFAULTS = {
         "accent": BRAND_ACCENT,      # primary: dots and icons
         "text_color": BRAND_ACCENT,  # secondary: overlay text
         "pill_opacity": 0.55,
+        "safe_area": "off",          # off | social: keep clear of TikTok/Reels/Shorts interface on 9:16
+        "inset": 0.0,                # extra distance from the top and bottom, as a share of the height
     },
     "export": {
         "aspect": "original",

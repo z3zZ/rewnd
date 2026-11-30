@@ -216,7 +216,8 @@ def test_v1_1_0_config_loads_with_nothing_lost(tmp_path):
     p.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
     cfg = config.load(p)
     for section, values in v11.items():
-        assert cfg[section] == values, section          # nothing dropped, reset or retyped
+        # nothing dropped, reset or retyped (settings added since arrive with their defaults)
+        assert {k: cfg[section][k] for k in values} == values, section
     assert set(cfg) == set(v11) | {"exposure_schedule", "config_version"}
     assert cfg["exposure_schedule"] == config.DEFAULTS["exposure_schedule"]
     assert cfg["camera"]["exposure_mode"] == "manual" and cfg["camera"]["exposure"] == 37.5
@@ -255,7 +256,7 @@ def test_v1_1_0_config_runs_in_the_app_unchanged(tmp_path, monkeypatch):
     saved = json.loads(p.read_text(encoding="utf-8"))
     v11["capture"]["camera"] = saved["capture"]["camera"]   # /dev/video0 isn't here; v1.1 picks one too
     for section, values in v11.items():
-        assert saved[section] == values, section
+        assert {k: saved[section][k] for k in values} == values, section
 
 
 # ---------- compensation ----------
