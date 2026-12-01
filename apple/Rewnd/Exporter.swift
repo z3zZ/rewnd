@@ -180,12 +180,30 @@ enum Exporter {
             try? FileManager.default.removeItem(at: tmp)
             throw ExportError.writer(writer.error?.localizedDescription ?? "didn't finish")
         }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: final.path) { try? fm.removeItem(at: final) }
-        do { try fm.moveItem(at: tmp, to: final) }
-        catch { throw ExportError.writer(error.localizedDescription) }
+        // Never replace an earlier export: a second "9:16, 30 s" becomes rewnd_9x16_30s_2.mp4.
+        let saved = availableURL(for: final)
+        do { try FileManager.default.moveItem(at: tmp, to: saved) }
+        catch {
+            try? FileManager.default.removeItem(at: tmp)
+            throw ExportError.writer(error.localizedDescription)
+        }
         session.remember(look: look, overlay: overlay ?? session.overlay, export: e)
-        return final
+        return saved
+    }
+
+    /// `url` if nothing is there yet, otherwise the first free name_2.mp4, name_3.mp4, …
+    static func availableURL(for url: URL) -> URL {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: url.path) else { return url }
+        let dir = url.deletingLastPathComponent()
+        let stem = url.deletingPathExtension().lastPathComponent
+        let ext = url.pathExtension
+        var n = 2
+        while true {
+            let candidate = dir.appendingPathComponent("\(stem)_\(n)").appendingPathExtension(ext)
+            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            n += 1
+        }
     }
 }
 
