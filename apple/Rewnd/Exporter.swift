@@ -207,13 +207,13 @@ final class ExportJob: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 let url = try Exporter.export(session: session, look: look, export: export, overlay: overlay,
-                                              progress: { p in Task { @MainActor in self?.progress = p } },
+                                              progress: { [weak self] p in Task { @MainActor [weak self] in self?.progress = p } },
                                               isCancelled: { flag.get() })
-                await MainActor.run { self?.state = .done(url) }
+                await MainActor.run { [weak self] in self?.state = .done(url) }
             } catch ExportError.cancelled {
-                await MainActor.run { self?.state = .idle }
+                await MainActor.run { [weak self] in self?.state = .idle }
             } catch {
-                await MainActor.run { self?.state = .failed(error.localizedDescription) }
+                await MainActor.run { [weak self] in self?.state = .failed(error.localizedDescription) }
             }
         }
     }
