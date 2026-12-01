@@ -111,9 +111,22 @@ enum Exporter {
         }
         writer.startSession(atSourceTime: .zero)
 
+        /// AVAssetWriter's network-optimise pass leaves a hidden "<tmp name>.sb-…" working file next
+        /// to `tmp`. Removes only this export's own, matched by its unique temporary name.
+        func removeScratch() {
+            let fm = FileManager.default
+            let prefix = tmp.lastPathComponent + ".sb-"
+            for name in (try? fm.contentsOfDirectory(atPath: session.url.path)) ?? [] where name.hasPrefix(prefix) {
+                try? fm.removeItem(at: session.url.appendingPathComponent(name))
+            }
+        }
+        func removeTemp() {
+            try? FileManager.default.removeItem(at: tmp)
+            removeScratch()
+        }
         func cleanUp() {
             writer.cancelWriting()
-            try? FileManager.default.removeItem(at: tmp)
+            removeTemp()
         }
 
         var lastIndex = -1
@@ -177,16 +190,17 @@ enum Exporter {
         writer.finishWriting { done.signal() }
         done.wait()
         guard writer.status == .completed else {
-            try? FileManager.default.removeItem(at: tmp)
+            removeTemp()
             throw ExportError.writer(writer.error?.localizedDescription ?? "didn't finish")
         }
         // Never replace an earlier export: a second "9:16, 30 s" becomes rewnd_9x16_30s_2.mp4.
         let saved = availableURL(for: final)
         do { try FileManager.default.moveItem(at: tmp, to: saved) }
         catch {
-            try? FileManager.default.removeItem(at: tmp)
+            removeTemp()
             throw ExportError.writer(error.localizedDescription)
         }
+        removeScratch()
         session.remember(look: look, overlay: overlay ?? session.overlay, export: e)
         return saved
     }
