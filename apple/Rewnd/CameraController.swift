@@ -44,7 +44,9 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     #if os(iOS)
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
-    private var rotationLocked = false
+    private var recordingLock = false     // session queue: a recording keeps one orientation throughout
+    private var userLock = false          // session queue: the lock button on the record screen
+    private var rotationLocked: Bool { recordingLock || userLock }
     private var _mirrorFrames = false     // guarded by frameLock: the front camera shows a mirror image
     #endif
 
@@ -297,8 +299,18 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     func lockOrientation(_ locked: Bool) {
         #if os(iOS)
         sessionQueue.async {
-            self.rotationLocked = locked
-            if !locked, let c = self.rotationCoordinator { self.applyRotation(c.videoRotationAngleForHorizonLevelCapture) }
+            self.recordingLock = locked
+            self.catchUpRotation()
+        }
+        #endif
+    }
+
+    /// The lock button: keep the picture the way it is now, however the phone is turned.
+    func setOrientationLock(_ locked: Bool) {
+        #if os(iOS)
+        sessionQueue.async {
+            self.userLock = locked
+            self.catchUpRotation()
         }
         #endif
     }
@@ -308,16 +320,23 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         rotationObservation = nil
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
         rotationCoordinator = coordinator
-        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]) { [weak self] c, _ in
+        applyRotation(coordinator.videoRotationAngleForHorizonLevelCapture, force: true)
+        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] c, _ in
             let angle = c.videoRotationAngleForHorizonLevelCapture
             self?.sessionQueue.async { self?.applyRotation(angle) }
         }
     }
 
-    private func applyRotation(_ angle: CGFloat) {
-        guard !rotationLocked, let conn = output.connection(with: .video),
+    /// A camera that has just been opened always starts level (`force`), even while locked.
+    private func applyRotation(_ angle: CGFloat, force: Bool = false) {
+        guard force || !rotationLocked, let conn = output.connection(with: .video),
               conn.isVideoRotationAngleSupported(angle) else { return }
         conn.videoRotationAngle = angle
+    }
+
+    /// After a lock is released, turn the picture to the way the phone is held now.
+    private func catchUpRotation() {
+        if !rotationLocked, let c = rotationCoordinator { applyRotation(c.videoRotationAngleForHorizonLevelCapture) }
     }
     #endif
 

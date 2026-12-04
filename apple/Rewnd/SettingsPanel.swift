@@ -13,7 +13,6 @@ struct SettingsPanel: View {
         VStack(spacing: 0) {
             cameraSection
             lookSection
-            frameSection
             overlaySection
             sessionSection
         }
@@ -93,32 +92,6 @@ struct SettingsPanel: View {
             SliderRow(title: "Contrast", value: $settings.prefs.look.contrast, range: -100...100, step: 1)
             SliderRow(title: "Saturation", value: $settings.prefs.look.saturation, range: -100...100, step: 1)
             SliderRow(title: "Warmth", value: $settings.prefs.look.warmth, range: -100...100, step: 1)
-        }
-    }
-
-    // MARK: frame
-
-    private var frameSection: some View {
-        PanelSection(title: "Frame") {
-            Picker("", selection: $settings.prefs.export.aspect) {
-                ForEach(Aspect.allCases) { Text($0.label).tag($0.rawValue) }
-            }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-
-            if settings.prefs.export.aspectValue != .original {
-                Picker("", selection: $settings.prefs.export.fit) {
-                    Text("Crop to fill").tag("crop")
-                    Text("Fit over blur").tag("blur")
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-
-                if settings.prefs.export.fit == "crop" {
-                    SliderRow(title: "Framing", value: $settings.prefs.export.cropOffset, range: -1...1,
-                              format: { v in abs(v) < 0.02 ? "centre" : String(format: "%+.0f%%", v * 100) })
-                }
-            }
         }
     }
 

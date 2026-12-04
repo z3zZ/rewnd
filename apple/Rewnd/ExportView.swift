@@ -204,22 +204,7 @@ struct ExportView: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
-            PanelSection(title: "Shape") {
-                Picker("", selection: $export.aspect) {
-                    ForEach(Aspect.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .labelsHidden().pickerStyle(.segmented)
-                if export.aspectValue != .original {
-                    Picker("", selection: $export.fit) {
-                        Text("Crop to fill").tag("crop")
-                        Text("Fit over blur").tag("blur")
-                    }
-                    .labelsHidden().pickerStyle(.segmented)
-                    if export.fit == "crop" {
-                        SliderRow(title: "Framing", value: $export.cropOffset, range: -1...1,
-                                  format: { v in abs(v) < 0.02 ? "centre" : String(format: "%+.0f%%", v * 100) })
-                    }
-                }
+            PanelSection(title: "Picture") {
                 ToggleRow(title: "Mirror", isOn: $look.mirror)
             }
 

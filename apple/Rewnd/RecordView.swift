@@ -15,6 +15,11 @@ struct RecordView: View {
     @State private var imageAngle: Double = 0
     /// The zoom when the current pinch began; nil between pinches.
     @State private var pinchStart: Double?
+    /// The lock button: the picture and the controls stay as they are when the phone is turned.
+    @State private var orientationLocked = false
+    @State private var lockedAngle: Double = 0
+    /// The angle the controls are turned to: the phone's, or the one it had when the lock went on.
+    private var uiAngle: Double { orientationLocked ? lockedAngle : tilt.angle }
     @State private var showSettings = false
     var onStop: () -> Void
 
@@ -86,11 +91,23 @@ struct RecordView: View {
     /// on screen only once the frame's shape agrees with the way the phone is held, so the two never
     /// disagree for longer than a frame.
     private func syncImageAngle() {
-        guard !recorder.isRecording else { return }
+        guard !recorder.isRecording, !orientationLocked else { return }
         let size = camera.frameSize
         guard size.width > 0, size.height > 0 else { imageAngle = tilt.angle; return }
         let sideways = abs(tilt.angle) == 90
         if (size.width > size.height) == sideways { imageAngle = tilt.angle }
+    }
+
+    private func toggleOrientationLock() {
+        if orientationLocked {
+            orientationLocked = false
+            camera.setOrientationLock(false)
+            syncImageAngle()
+        } else {
+            lockedAngle = tilt.angle
+            orientationLocked = true
+            camera.setOrientationLock(true)
+        }
     }
 
     // MARK: preview
@@ -102,7 +119,7 @@ struct RecordView: View {
                 FrameImage(image: preview.image)
                     .padding(wide ? 20 : 8)
             }
-            Turned(angle: tilt.angle) { previewChrome }
+            Turned(angle: uiAngle) { previewChrome }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
@@ -156,17 +173,17 @@ struct RecordView: View {
             QuickButton(text: Self.intervalLabel(settings.prefs.interval), label: "Shot interval") { cycleInterval() }
                 .disabled(recorder.isRecording)
                 .opacity(recorder.isRecording ? 0.45 : 1)
-            QuickButton(text: aspectLabel, label: "Video shape") { cycleAspect() }
             QuickButton(icon: "timer", on: settings.prefs.overlay.timer, label: "Stopwatch overlay") {
                 settings.prefs.overlay.timer.toggle()
             }
-            if camera.canLock {
-                QuickButton(icon: settings.prefs.lockCamera ? "lock.fill" : "lock.open",
-                            on: settings.prefs.lockCamera, label: "Lock focus and exposure") {
-                    settings.prefs.lockCamera.toggle()
-                    camera.setLocked(settings.prefs.lockCamera)
-                }
+            #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                QuickButton(icon: orientationLocked ? "lock.rotation" : "lock.rotation.open",
+                            on: orientationLocked, label: "Lock orientation") { toggleOrientationLock() }
+                    .disabled(recorder.isRecording)
+                    .opacity(recorder.isRecording ? 0.45 : 1)
             }
+            #endif
             if camera.zoomRange != nil, camera.zoom > 1.04 {
                 QuickButton(text: String(format: "%.1f×", camera.zoom), on: true, label: "Reset zoom") { camera.setZoom(1) }
             }
@@ -186,18 +203,6 @@ struct RecordView: View {
     private func cycleInterval() {
         let cur = settings.prefs.interval
         settings.prefs.interval = Self.quickIntervals.first { $0 > cur } ?? Self.quickIntervals[0]
-    }
-
-    private static let quickAspects: [Aspect] = [.tall, .wide, .square, .portrait, .original]
-
-    private var aspectLabel: String {
-        let a = settings.prefs.export.aspectValue
-        return a == .original ? "Orig" : a.rawValue
-    }
-
-    private func cycleAspect() {
-        let i = Self.quickAspects.firstIndex(of: settings.prefs.export.aspectValue) ?? -1
-        settings.prefs.export.aspect = Self.quickAspects[(i + 1) % Self.quickAspects.count].rawValue
     }
 
     @ViewBuilder
@@ -236,8 +241,8 @@ struct RecordView: View {
         HStack(alignment: .center, spacing: 16) {
             stats
                 .fixedSize()
-                .rotationEffect(.degrees(tilt.angle))
-                .animation(.easeInOut(duration: 0.25), value: tilt.angle)
+                .rotationEffect(.degrees(uiAngle))
+                .animation(.easeInOut(duration: 0.25), value: uiAngle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             RecordButton(onStop: onStop)
             HStack(spacing: 10) {
@@ -247,19 +252,19 @@ struct RecordView: View {
                             Image(systemName: "arrow.triangle.2.circlepath.camera").font(.system(size: 18))
                         }
                         .buttonStyle(SecondaryButtonStyle())
-                        .rotationEffect(.degrees(tilt.angle))
+                        .rotationEffect(.degrees(uiAngle))
                     }
                     Button { showSettings = true } label: {
                         Image(systemName: "slider.horizontal.3").font(.system(size: 18))
                     }
                     .buttonStyle(SecondaryButtonStyle())
-                    .rotationEffect(.degrees(tilt.angle))
+                    .rotationEffect(.degrees(uiAngle))
                 } else {
                     diskSpace
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .animation(.easeInOut(duration: 0.25), value: tilt.angle)
+            .animation(.easeInOut(duration: 0.25), value: uiAngle)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -289,7 +294,7 @@ struct RecordView: View {
     }
 
     /// Held on its side, the bar's text is turned in place and has to fit the bar's height.
-    private var sidewaysBar: Bool { abs(tilt.angle) == 90 }
+    private var sidewaysBar: Bool { abs(uiAngle) == 90 }
 
     private var hourEstimate: String {
         let shotsPerHour = 3600 / max(0.5, settings.prefs.interval)
