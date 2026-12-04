@@ -13,6 +13,8 @@ struct RecordView: View {
     /// How far the picture is turned on screen. It follows the phone, except while recording, when the
     /// shot orientation is fixed: the picture then stays put and only the controls keep turning.
     @State private var imageAngle: Double = 0
+    /// The zoom when the current pinch began; nil between pinches.
+    @State private var pinchStart: Double?
     @State private var showSettings = false
     var onStop: () -> Void
 
@@ -103,6 +105,19 @@ struct RecordView: View {
             Turned(angle: tilt.angle) { previewChrome }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .gesture(pinchToZoom, isEnabled: camera.zoomRange != nil)
+    }
+
+    /// Pinching the picture zooms the camera, as it does in the Camera app.
+    private var pinchToZoom: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = pinchStart ?? camera.zoom
+                pinchStart = start
+                camera.setZoom(start * value.magnification)
+            }
+            .onEnded { _ in pinchStart = nil }
     }
 
     /// Everything drawn over the picture. It turns with the phone, so it always reads upright.
@@ -151,6 +166,9 @@ struct RecordView: View {
                     settings.prefs.lockCamera.toggle()
                     camera.setLocked(settings.prefs.lockCamera)
                 }
+            }
+            if camera.zoomRange != nil, camera.zoom > 1.04 {
+                QuickButton(text: String(format: "%.1f×", camera.zoom), on: true, label: "Reset zoom") { camera.setZoom(1) }
             }
             Spacer(minLength: 0)
         }

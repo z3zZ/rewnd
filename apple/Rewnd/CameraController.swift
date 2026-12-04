@@ -24,6 +24,9 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     @Published private(set) var frameSize: CGSize = .zero
     @Published private(set) var canLock = false
     @Published private(set) var exposureBiasRange: ClosedRange<Float>? = nil
+    /// Camera zoom, 1 = the lens's full view. `zoomRange` is nil where the camera can't zoom (the Mac).
+    @Published private(set) var zoom: Double = 1
+    @Published private(set) var zoomRange: ClosedRange<Double>? = nil
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "dev.rewnd.camera.session")
@@ -172,13 +175,21 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         let lockable = device.isFocusModeSupported(.locked) || device.isExposureModeSupported(.locked)
         #if os(iOS)
         let biasRange: ClosedRange<Float>? = max(-3, device.minExposureTargetBias)...min(3, device.maxExposureTargetBias)
+        // Past about 10× the picture is all digital blow-up.
+        let maxZoom = Double(min(device.maxAvailableVideoZoomFactor, 10))
+        let zooms: ClosedRange<Double>? = maxZoom > 1.01 ? 1...maxZoom : nil
+        let zoomNow = Double(device.videoZoomFactor)
         #else
         let biasRange: ClosedRange<Float>? = nil
+        let zooms: ClosedRange<Double>? = nil
+        let zoomNow = 1.0
         #endif
         DispatchQueue.main.async {
             self.current = info
             self.canLock = lockable
             self.exposureBiasRange = biasRange
+            self.zoomRange = zooms
+            self.zoom = zoomNow
         }
 
         frameLock.lock(); _latest = nil; frameLock.unlock()
@@ -258,6 +269,23 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
                 try d.lockForConfiguration()
                 d.setExposureTargetBias(v, completionHandler: nil)
                 d.unlockForConfiguration()
+            } catch {}
+        }
+        #endif
+    }
+
+    /// Zoom the camera itself, so the saved shots are zoomed too (iOS cameras only).
+    func setZoom(_ factor: Double) {
+        #if os(iOS)
+        sessionQueue.async {
+            guard let d = self.input?.device else { return }
+            let top = min(d.maxAvailableVideoZoomFactor, 10)
+            let v = CGFloat(factor).clamped(to: d.minAvailableVideoZoomFactor...max(d.minAvailableVideoZoomFactor, top))
+            do {
+                try d.lockForConfiguration()
+                d.videoZoomFactor = v
+                d.unlockForConfiguration()
+                DispatchQueue.main.async { self.zoom = Double(v) }
             } catch {}
         }
         #endif
