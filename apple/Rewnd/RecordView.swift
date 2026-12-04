@@ -141,8 +141,12 @@ struct RecordView: View {
     private var previewChrome: some View {
         ZStack {
             statusOverlay
+            if !wide {
+                quickControls
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: quickCorner)
+                    .animation(.easeInOut(duration: 0.2), value: quickCorner)
+            }
             VStack {
-                if !wide { quickControls }
                 if let w = recorder.warning {
                     Label(w, systemImage: "exclamationmark.triangle.fill")
                         .font(Theme.sans(13))
@@ -187,10 +191,27 @@ struct RecordView: View {
             if camera.zoomRange != nil, camera.zoom > 1.04 {
                 QuickButton(text: String(format: "%.1f×", camera.zoom), on: true, label: "Reset zoom") { camera.setZoom(1) }
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 12)
+        .padding(.vertical, 12)
+    }
+
+    /// The corner the buttons sit in: the first one no overlay is using, so they never cover the
+    /// stopwatch, the clock, the caption or the rewnd tag. A corner whose edge also has no centred
+    /// overlay is preferred. With every corner taken they go back to the top left.
+    private var quickCorner: Alignment {
+        let ov = settings.prefs.overlay
+        var used: Set<String> = []
+        if ov.timer { used.insert(ov.timerPosition) }
+        if ov.clock { used.insert(ov.clockPosition) }
+        if !ov.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { used.insert(ov.textPosition) }
+        if ov.watermark { used.insert(ov.watermarkPosition) }
+        let corners: [(String, String, Alignment)] = [
+            ("top-left", "top-center", .topLeading), ("top-right", "top-center", .topTrailing),
+            ("bottom-left", "bottom-center", .bottomLeading), ("bottom-right", "bottom-center", .bottomTrailing),
+        ]
+        let free = corners.filter { !used.contains($0.0) }
+        return (free.first { !used.contains($0.1) } ?? free.first)?.2 ?? .topLeading
     }
 
     private static let quickIntervals: [Double] = [1, 2, 5, 10, 30, 60]
