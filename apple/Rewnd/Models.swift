@@ -101,7 +101,7 @@ enum Aspect: String, CaseIterable, Identifiable {
 }
 
 struct ExportSettings: Codable, Equatable {
-    var aspect = "9:16"
+    var aspect = "original"     // the app always keeps the camera's shape; see init(from:)
     var fit = "crop"            // crop | blur
     var cropOffset: Double = 0  // -1...1, slides the crop window along the long axis
     var lengthMode = "target"   // target | fps (every frame)
@@ -119,7 +119,9 @@ struct ExportSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ExportSettings()
-        aspect = c.value(.aspect, d.aspect)
+        // The video keeps the camera's own shape. Older settings and sessions from the desktop app
+        // may carry a crop (9:16 and so on); it is dropped here so every screen agrees.
+        aspect = d.aspect
         fit = c.value(.fit, d.fit)
         cropOffset = c.value(.cropOffset, d.cropOffset)
         lengthMode = c.value(.lengthMode, d.lengthMode)
@@ -215,6 +217,10 @@ final class AppSettings: ObservableObject {
         } else {
             prefs = Prefs()
         }
+        #if os(iOS)
+        // Rotation follows the device on iOS; clear a manual value left over from an earlier build.
+        prefs.look.rotate = 0
+        #endif
     }
 
     private func save() {

@@ -24,6 +24,9 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     @Published private(set) var frameSize: CGSize = .zero
     @Published private(set) var canLock = false
     @Published private(set) var exposureBiasRange: ClosedRange<Float>? = nil
+    /// Camera zoom, 1 = the lens's full view. `zoomRange` is nil where the camera can't zoom (the Mac).
+    @Published private(set) var zoom: Double = 1
+    @Published private(set) var zoomRange: ClosedRange<Double>? = nil
 
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "dev.rewnd.camera.session")
@@ -41,7 +44,10 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     #if os(iOS)
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
-    private var rotationLocked = false
+    private var recordingLock = false     // session queue: a recording keeps one orientation throughout
+    private var userLock = false          // session queue: the lock button on the record screen
+    private var rotationLocked: Bool { recordingLock || userLock }
+    private var _mirrorFrames = false     // guarded by frameLock: the front camera shows a mirror image
     #endif
 
     override init() {
@@ -157,6 +163,13 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         session.commitConfiguration()
 
         #if os(iOS)
+        // Mirroring is done on the frame itself (see captureOutput), so it can't interact with the
+        // rotation the connection applies.
+        if let conn = output.connection(with: .video), conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = false
+        }
+        frameLock.lock(); _mirrorFrames = device.position == .front; frameLock.unlock()
         setUpRotation(for: device)
         #endif
 
@@ -164,13 +177,21 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         let lockable = device.isFocusModeSupported(.locked) || device.isExposureModeSupported(.locked)
         #if os(iOS)
         let biasRange: ClosedRange<Float>? = max(-3, device.minExposureTargetBias)...min(3, device.maxExposureTargetBias)
+        // Past about 10× the picture is all digital blow-up.
+        let maxZoom = Double(min(device.maxAvailableVideoZoomFactor, 10))
+        let zooms: ClosedRange<Double>? = maxZoom > 1.01 ? 1...maxZoom : nil
+        let zoomNow = Double(device.videoZoomFactor)
         #else
         let biasRange: ClosedRange<Float>? = nil
+        let zooms: ClosedRange<Double>? = nil
+        let zoomNow = 1.0
         #endif
         DispatchQueue.main.async {
             self.current = info
             self.canLock = lockable
             self.exposureBiasRange = biasRange
+            self.zoomRange = zooms
+            self.zoom = zoomNow
         }
 
         frameLock.lock(); _latest = nil; frameLock.unlock()
@@ -255,14 +276,41 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         #endif
     }
 
+    /// Zoom the camera itself, so the saved shots are zoomed too (iOS cameras only).
+    func setZoom(_ factor: Double) {
+        #if os(iOS)
+        sessionQueue.async {
+            guard let d = self.input?.device else { return }
+            let top = min(d.maxAvailableVideoZoomFactor, 10)
+            let v = CGFloat(factor).clamped(to: d.minAvailableVideoZoomFactor...max(d.minAvailableVideoZoomFactor, top))
+            do {
+                try d.lockForConfiguration()
+                d.videoZoomFactor = v
+                d.unlockForConfiguration()
+                DispatchQueue.main.async { self.zoom = Double(v) }
+            } catch {}
+        }
+        #endif
+    }
+
     // MARK: orientation (iOS)
 
     /// Freeze the frame orientation while recording, so turning the phone doesn't flip shots.
     func lockOrientation(_ locked: Bool) {
         #if os(iOS)
         sessionQueue.async {
-            self.rotationLocked = locked
-            if !locked, let c = self.rotationCoordinator { self.applyRotation(c.videoRotationAngleForHorizonLevelCapture) }
+            self.recordingLock = locked
+            self.catchUpRotation()
+        }
+        #endif
+    }
+
+    /// The lock button: keep the picture the way it is now, however the phone is turned.
+    func setOrientationLock(_ locked: Bool) {
+        #if os(iOS)
+        sessionQueue.async {
+            self.userLock = locked
+            self.catchUpRotation()
         }
         #endif
     }
@@ -272,16 +320,23 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         rotationObservation = nil
         let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
         rotationCoordinator = coordinator
-        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.initial, .new]) { [weak self] c, _ in
+        applyRotation(coordinator.videoRotationAngleForHorizonLevelCapture, force: true)
+        rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] c, _ in
             let angle = c.videoRotationAngleForHorizonLevelCapture
             self?.sessionQueue.async { self?.applyRotation(angle) }
         }
     }
 
-    private func applyRotation(_ angle: CGFloat) {
-        guard !rotationLocked, let conn = output.connection(with: .video),
+    /// A camera that has just been opened always starts level (`force`), even while locked.
+    private func applyRotation(_ angle: CGFloat, force: Bool = false) {
+        guard force || !rotationLocked, let conn = output.connection(with: .video),
               conn.isVideoRotationAngleSupported(angle) else { return }
         conn.videoRotationAngle = angle
+    }
+
+    /// After a lock is released, turn the picture to the way the phone is held now.
+    private func catchUpRotation() {
+        if !rotationLocked, let c = rotationCoordinator { applyRotation(c.videoRotationAngleForHorizonLevelCapture) }
     }
     #endif
 
@@ -291,9 +346,13 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
 extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let img = CIImage(cvPixelBuffer: pb)
+        var img = CIImage(cvPixelBuffer: pb)
         let size = img.extent.size
         frameLock.lock()
+        #if os(iOS)
+        // A selfie camera should behave like a mirror: what you see is what gets saved.
+        if _mirrorFrames { img = img.oriented(.upMirrored).normalized() }
+        #endif
         _latest = img
         _latestAt = Date()
         frameLock.unlock()
