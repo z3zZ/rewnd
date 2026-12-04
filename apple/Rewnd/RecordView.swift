@@ -74,6 +74,9 @@ struct RecordView: View {
         .onDisappear {
             preview.stop()
             tilt.stop()
+            // The lock belongs to this screen: leaving it must not leave the camera locked behind it.
+            orientationLocked = false
+            camera.setOrientationLock(false)
             if !recorder.isRecording { camera.stop() }
         }
         .onChange(of: camera.status) {
@@ -91,11 +94,18 @@ struct RecordView: View {
     /// on screen only once the frame's shape agrees with the way the phone is held, so the two never
     /// disagree for longer than a frame.
     private func syncImageAngle() {
-        guard !recorder.isRecording, !orientationLocked else { return }
         let size = camera.frameSize
-        guard size.width > 0, size.height > 0 else { imageAngle = tilt.angle; return }
-        let sideways = abs(tilt.angle) == 90
-        if (size.width > size.height) == sideways { imageAngle = tilt.angle }
+        guard size.width > 0, size.height > 0 else {
+            if !recorder.isRecording, !orientationLocked { imageAngle = tilt.angle }
+            return
+        }
+        let frameSideways = size.width > size.height
+        // While the orientation is held (recording, or the lock button) the picture stays put, unless
+        // it is plainly drawn the wrong way round, as it is after coming back to this screen mid-recording.
+        if recorder.isRecording || orientationLocked {
+            guard (abs(imageAngle) == 90) != frameSideways else { return }
+        }
+        if frameSideways == (abs(tilt.angle) == 90) { imageAngle = tilt.angle }
     }
 
     private func toggleOrientationLock() {

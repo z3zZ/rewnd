@@ -11,8 +11,6 @@
 	<!-- Sessions are saved in ~/Movies/rewnd. -->
 	<key>com.apple.security.assets.movies.read-write</key>
 	<true/>
-	<key>com.apple.security.files.user-selected.read-write</key>
-	<true/>
 	<!-- The App Store update check (itunes.apple.com lookup). Nothing else goes online. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
