@@ -32,7 +32,8 @@ Not ported yet: scheduled exposure, HDR bracketing, smooth motion and deflicker.
 ## Platform notes
 
 - **iOS pauses the camera when rewnd isn't on screen.** Keep it open while recording. Keep screen on (the default) stops auto-lock, and the frame orientation is locked for the whole session.
-- **Mac sandbox:** the app has entitlements only for the camera, `~/Movies`, files the user picks, and outgoing network for the update check (`Config/rewnd-macOS.entitlements`).
+- **Mac sandbox:** the app has entitlements only for the camera, `~/Movies`, and outgoing network for the update check (`Config/rewnd-macOS.entitlements`).
+- `Rewnd/PrivacyInfo.xcprivacy` is the privacy manifest App Store Connect requires: no tracking, no data collected, and the reasons for the settings, file-date and disk-space APIs the app calls.
 - `Config/Info.plist` holds the few keys the build settings can't generate: Files app sharing and the export-compliance flag (no non-exempt encryption, so App Store Connect stops asking).
 
 ## Shipping to the App Store
