@@ -179,7 +179,9 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
 
     func videos() -> [URL] {
         let fm = FileManager.default
-        let items = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        // Hidden files are skipped so an export still being written (.export-<UUID>.mp4) never shows up.
+        let items = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: [.contentModificationDateKey],
+                                                 options: [.skipsHiddenFiles])) ?? []
         func date(_ u: URL) -> Date {
             (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         }
