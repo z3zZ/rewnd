@@ -42,6 +42,7 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
     private var rotationLocked = false
+    private var _mirrorFrames = false     // guarded by frameLock: the front camera shows a mirror image
     #endif
 
     override init() {
@@ -157,6 +158,13 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         session.commitConfiguration()
 
         #if os(iOS)
+        // Mirroring is done on the frame itself (see captureOutput), so it can't interact with the
+        // rotation the connection applies.
+        if let conn = output.connection(with: .video), conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = false
+        }
+        frameLock.lock(); _mirrorFrames = device.position == .front; frameLock.unlock()
         setUpRotation(for: device)
         #endif
 
@@ -291,9 +299,13 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
 extension CameraController: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let img = CIImage(cvPixelBuffer: pb)
+        var img = CIImage(cvPixelBuffer: pb)
         let size = img.extent.size
         frameLock.lock()
+        #if os(iOS)
+        // A selfie camera should behave like a mirror: what you see is what gets saved.
+        if _mirrorFrames { img = img.oriented(.upMirrored).normalized() }
+        #endif
         _latest = img
         _latestAt = Date()
         frameLock.unlock()

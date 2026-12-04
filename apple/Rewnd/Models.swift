@@ -215,6 +215,10 @@ final class AppSettings: ObservableObject {
         } else {
             prefs = Prefs()
         }
+        #if os(iOS)
+        // Rotation follows the device on iOS; clear a manual value left over from an earlier build.
+        prefs.look.rotate = 0
+        #endif
     }
 
     private func save() {

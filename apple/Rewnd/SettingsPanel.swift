@@ -78,6 +78,8 @@ struct SettingsPanel: View {
         PanelSection(title: "Look") {
             ToggleRow(title: "Mirror", isOn: $settings.prefs.look.mirror)
             ToggleRow(title: "Upside down", isOn: $settings.prefs.look.flip)
+            #if os(macOS)
+            // A webcam can be mounted sideways. An iPhone or iPad turns the picture itself.
             Row(title: "Rotate") {
                 Picker("", selection: $settings.prefs.look.rotate) {
                     Text("0°").tag(0); Text("90°").tag(90); Text("180°").tag(180); Text("270°").tag(270)
@@ -86,6 +88,7 @@ struct SettingsPanel: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
             }
+            #endif
             SliderRow(title: "Brightness", value: $settings.prefs.look.brightness, range: -100...100, step: 1)
             SliderRow(title: "Contrast", value: $settings.prefs.look.contrast, range: -100...100, step: 1)
             SliderRow(title: "Saturation", value: $settings.prefs.look.saturation, range: -100...100, step: 1)
