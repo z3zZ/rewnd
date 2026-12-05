@@ -123,6 +123,10 @@ Design follows [rewnd.dev](https://rewnd.dev): near-black `#0A0A0A` surfaces, a 
 
 Fonts: [Atkinson Hyperlegible Next](https://www.brailleinstitute.org/freefont/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), both bundled and under the SIL Open Font License (see `rewnd/assets/fonts`).
 
+## Privacy
+
+rewnd collects nothing. See the [privacy policy](PRIVACY.md).
+
 ## License
 
 rewnd is released under the [MIT License](LICENSE). Bundled fonts keep their own licences (above).
