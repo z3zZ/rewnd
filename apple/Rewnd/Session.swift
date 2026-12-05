@@ -215,7 +215,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// macOS: ~/Movies/rewnd (the sandbox's Movies entitlement covers it).
-    /// iOS: Documents/Timelapses, visible in the Files app under "On My iPhone › rewnd".
+    /// iOS: Documents/Timelapses, visible in the Files app under "On My iPhone › rewnd" (or "On My iPad").
     static func defaultRoot() -> URL {
         let fm = FileManager.default
         #if os(macOS)

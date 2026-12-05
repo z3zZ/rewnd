@@ -99,7 +99,7 @@ struct SessionCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(session.title).font(Theme.sans(15, semibold: true)).foregroundStyle(Theme.text).lineLimit(1)
                 if let info {
-                    Text("\(Fmt.short(info.duration)) · \(info.frames) shots · \(Fmt.bytes(info.bytes))")
+                    Text("\(Fmt.short(info.duration)) · \(Fmt.shots(info.frames)) · \(Fmt.bytes(info.bytes))")
                         .font(Theme.mono(11)).foregroundStyle(Theme.muted)
                 } else {
                     Text(" ").font(Theme.mono(11))

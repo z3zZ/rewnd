@@ -36,6 +36,7 @@ struct RecordView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         previewArea
+                        recordingHint
                         bottomBar
                     }
                     Rectangle().fill(Theme.line).frame(width: 1)
@@ -46,6 +47,7 @@ struct RecordView: View {
             } else {
                 VStack(spacing: 0) {
                     previewArea
+                    recordingHint
                     bottomBar
                 }
                 .sheet(isPresented: $showSettings) {
@@ -166,17 +168,24 @@ struct RecordView: View {
                         .padding(.top, 12)
                 }
                 Spacer()
-                #if os(iOS)
-                if recorder.isRecording {
-                    Text("Keep rewnd open while recording. iOS pauses the camera when the app is in the background.")
-                        .font(Theme.sans(12))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 20).padding(.bottom, 8)
-                }
-                #endif
             }
         }
+    }
+
+    /// Shown under the picture, not over it, so it never covers the overlays the video will have.
+    @ViewBuilder
+    private var recordingHint: some View {
+        #if os(iOS)
+        if recorder.isRecording {
+            Text("Keep rewnd open while recording. iOS pauses the camera when the app is in the background.")
+                .font(Theme.sans(12))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .background(Color.black)
+        }
+        #endif
     }
 
     // MARK: quick controls
@@ -311,8 +320,8 @@ struct RecordView: View {
                         Circle().fill(Theme.accent).frame(width: 8, height: 8)
                         Text(Fmt.elapsed(recorder.elapsed)).font(Theme.mono(16, bold: true)).foregroundStyle(Theme.text)
                     }
-                    Text(sidewaysBar ? "\(recorder.frameCount) shots"
-                         : "\(recorder.frameCount) shots · \(String(format: "%.0f", Double(recorder.frameCount) / 30)) s at 30 fps")
+                    Text(sidewaysBar ? Fmt.shots(recorder.frameCount)
+                         : "\(Fmt.shots(recorder.frameCount)) · \(String(format: "%.0f", Double(recorder.frameCount) / 30)) s at 30 fps")
                         .font(Theme.mono(11)).foregroundStyle(Theme.muted)
                 } else {
                     Text("Every \(Fmt.short(settings.prefs.interval))")
