@@ -1,6 +1,6 @@
 <p align="center"><b>rewnd</b></p>
 <p align="center"><i>your hours, rewound.</i><br>
-A free webcam timelapse app for Windows and Linux. Everything stays on your computer: no account, no cloud, no watermark you can't turn off.</p>
+A free timelapse app for Windows, Linux, iPhone and iPad. Everything stays on your computer: no account, no cloud, no watermark you can't turn off.</p>
 
 ![rewnd recording a session](docs/record.png)
 
@@ -11,8 +11,9 @@ A free webcam timelapse app for Windows and Linux. Everything stays on your comp
 - **Windows:** download `rewnd-setup.exe` and double-click it. The installer needs no admin rights and adds rewnd to the Start menu; installing a newer version over the top keeps your settings and sessions. Windows may show a SmartScreen warning because the app isn't code-signed: click *More info → Run anyway*.
 - **Windows, no install:** download `rewnd-windows.zip`, unzip it anywhere, and run `rewnd.exe`.
 - **Linux:** download `rewnd-linux.tar.gz`, extract it, and run `./rewnd/rewnd`.
+- **iPhone and iPad:** [get rewnd on the App Store](https://apps.apple.com/app/id6840366366). It is a separate native app, free, and needs iOS 17 or later. A Mac version is with Apple for review.
 
-No Python, no ffmpeg, no account needed. Everything stays on your computer.
+No Python, no ffmpeg, no account needed. Everything stays on your device.
 
 ## What it does
 
