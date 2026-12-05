@@ -1,15 +1,14 @@
-# rewnd — App Store listing draft
+# rewnd — App Store listing
 
-Paste each block into the matching field in App Store Connect. The same text works for the iOS and
-the Mac listing; the two places that differ are marked. Character limits are Apple's.
+This is the text entered in App Store Connect for version 1.0, submitted for review on 5 December
+2026. Character limits are Apple's. The Mac listing uses its own description and review notes,
+given below the iOS ones.
 
 ## App name (30 max)
 
 ```
-rewnd: Timelapse Camera
+Rewnd
 ```
-
-If "rewnd" on its own is free when you create the app record, use that instead.
 
 ## Subtitle (30 max)
 
@@ -64,7 +63,45 @@ YOUR LIBRARY
 
 GOOD TO KNOW
 • Keep rewnd open while recording on iPhone and iPad. iOS pauses the camera when an app is in the background
-• rewnd also has a free desktop version for Windows and Linux, and sessions use the same folder format
+```
+
+The line about the Windows and Linux version was left out: Apple can reject listings that mention
+other platforms.
+
+## Description, Mac (4000 max)
+
+```
+rewnd is a free timelapse app that works entirely on your device. There is no account to make, nothing is uploaded, and there are no ads.
+
+Point the camera at your desk, a sunset, a build or a drawing, press record, and rewnd takes a shot every few seconds. When you stop, it turns the shots into a video you can keep or share.
+
+FREE AND LOCAL
+• Free to use, with no subscription and no ads
+• No account and no sign-in
+• Your shots and videos stay on your device. Nothing is sent anywhere
+• A camera is required. That is the only permission rewnd needs to record
+
+RECORD
+• Choose how often to shoot, from every second to every two minutes
+• Use a webcam or your iPhone as the camera
+• Lock focus and exposure so the shot stops pulsing
+• Keeps your Mac awake while you record, and can stop by itself after a set time
+
+MAKE IT YOURS
+• Brightness, contrast, saturation and warmth
+• A stopwatch, the time of day, your own caption and the rewnd tag, each of which you can turn off or move to any corner
+• What you see while recording is what the video will look like
+
+EXPORT
+• Fit hours into 15, 30, 60 or 90 seconds, or use every shot
+• 24, 30 or 60 frames per second, up to 4K
+• Hold the last frame so the ending lands
+• Exporting again never replaces a video you already made
+• Every shot is kept, so you can export the same session again with a different look or length
+
+YOUR LIBRARY
+• Every session with a thumbnail: play, share, rename or delete
+• Sessions live in your Movies folder, ready to show in Finder
 ```
 
 ## Keywords (100 max, comma-separated, no spaces after commas)
@@ -82,8 +119,13 @@ The first release of rewnd for iPhone, iPad and Mac.
 ## Category and rating
 
 - Primary category: Photo & Video
-- Age rating: 4+ (answer "None" to every content question)
+- Age rating: 4+ (every content question answered "No" or "None")
 - Price: Free
+- Availability: 174 countries and regions. China mainland is left out until its Security Assessment
+  and AI-generated content declarations are filed.
+- Copyright: 2026 rewnd
+- Content rights: no third-party content
+- Release: automatically after approval
 
 ## App Privacy answers
 
@@ -97,9 +139,8 @@ App Store version lookup to `itunes.apple.com`, which sends no personal data.
 
 App Store Connect will not accept a submission without these two.
 
-- **Support URL:** `https://github.com/z3zZ/rewnd` (or the issues page)
-- **Privacy Policy URL:** a public page containing the policy below, for example a
-  `PRIVACY.md` in the repository
+- **Support URL:** `https://github.com/z3zZ/rewnd`
+- **Privacy Policy URL:** `https://github.com/z3zZ/rewnd/blob/main/PRIVACY.md`
 
 ### Privacy policy text
 
@@ -118,7 +159,7 @@ Deleting a session in rewnd, or deleting the app, removes its data from your dev
 Questions: open an issue at https://github.com/z3zZ/rewnd/issues
 ```
 
-## App Review notes
+## App Review notes, iOS
 
 ```
 rewnd is a timelapse camera. It requires a camera, so please test on a physical device: the iOS Simulator has no camera and shows "No camera found".
@@ -137,20 +178,33 @@ The app makes one network request, to itunes.apple.com, to check for a newer App
 On iPhone the interface is portrait and the picture and controls turn with the device using the motion sensor. Recording continues only while the app is in the foreground, which the app tells the user.
 ```
 
+## App Review notes, Mac
+
+```
+rewnd is a timelapse camera. It requires a camera: a Mac with a built-in camera, a USB webcam, or an iPhone used as a Continuity Camera. Without one it shows "No camera found".
+
+No account or sign-in is needed, and there are no in-app purchases.
+
+To test:
+1. Open the app and allow camera access.
+2. Set "Shot every" to 1s in the panel on the right for a quicker test, then click the round record button.
+3. After a few shots, click the button again to stop. The export sheet opens and makes the video.
+4. Play it, share it, or show it in Finder.
+5. The Library tab lists every session, where it can be exported again, renamed or deleted.
+
+Sessions are saved in ~/Movies/rewnd, which is why the app has the Movies folder entitlement. The app makes one network request, to itunes.apple.com, to check for a newer App Store version. Everything else stays on the Mac.
+```
+
 ## Screenshots
 
-Still to make. Apple needs at least one set per platform, and they must show the app itself:
+The set uploaded is the one made from generated sample scenes.
 
-| Platform | Size (pixels) | Count |
+| Platform | Size Apple requires | Uploaded from |
 |---|---|---|
-| iPhone 6.9" | 1320 × 2868 or 1290 × 2796 | 1–10 |
-| iPad 13" | 2064 × 2752 | 1–10 |
-| Mac | 2880 × 1800 (or 1440 × 900, 2560 × 1600, 1280 × 800) | 1–10 |
+| iPhone 6.3" | 1206 × 2622 | `screenshots/iphone-generated-6.3` (5) |
+| iPad 13" | 2064 × 2752 | `screenshots/ipad-generated` (3) |
+| Mac | 2880 × 1800 | `screenshots/mac-generated` (3) |
 
-Suggested set of five, each with one short caption above the app:
-
-1. Record screen, mid-recording — "Hours into seconds"
-2. Record screen with the buttons and overlays — "Free. Private. No account."
-3. Export screen — "Fit a whole day into 30 seconds"
-4. Library — "Every session, ready to export again"
-5. Phone on its side — "Turn it any way you like"
+The required iPhone size is the 6.3-inch one. `screenshots/iphone-generated` holds the same five at
+the 6.9-inch size (1320 × 2868), which Apple lists as optional; the 6.3-inch copies were scaled down
+from them.
