@@ -7,7 +7,8 @@ given below the iOS ones.
 The name and subtitle were changed later the same day, after the iPhone and iPad app went live as
 "Rewnd" with the subtitle "Free, private, on your device". Neither said it was a timelapse app, so
 it ranked poorly in search. Apple releases a name or subtitle change with the next app version to
-be approved.
+be approved, so iPhone and iPad version 1.0.1 (build 2) was made to carry it. Its code is the same
+as 1.0.
 
 ## App name (30 max)
 
@@ -112,10 +113,22 @@ YOUR LIBRARY
 ## Keywords (100 max, comma-separated, no spaces after commas)
 
 ```
-time lapse,timelapse,hyperlapse,interval,camera,webcam,study,art,drawing,build,sunset,offline,local
+hyperlapse,interval,stop motion,webcam,study,art,drawing,build,sunset,sky,offline,private,stopwatch
 ```
 
-## What's New (first version)
+From 1.0.1. Words already in the name and subtitle (timelapse, time lapse, camera, free, video, maker)
+are left out, because Apple counts those anyway. Version 1.0 used:
+`time lapse,timelapse,hyperlapse,interval,camera,webcam,study,art,drawing,build,sunset,offline,local`
+
+## What's New
+
+1.0.1, iPhone and iPad:
+
+```
+A new name on the App Store, so rewnd is easier to find. The app itself is unchanged.
+```
+
+1.0:
 
 ```
 The first release of rewnd for iPhone, iPad and Mac.
