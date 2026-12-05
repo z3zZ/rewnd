@@ -146,7 +146,7 @@ struct SettingsPanel: View {
                 Button("Show") { Platform.reveal(store.root) }.buttonStyle(SecondaryButtonStyle())
             }
             #else
-            Text("Sessions are in the Files app under On My iPhone › rewnd.")
+            Text("Sessions are in the Files app under On My \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone") › rewnd.")
                 .font(Theme.sans(12)).foregroundStyle(Theme.muted)
             #endif
         }

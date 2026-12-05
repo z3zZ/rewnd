@@ -108,6 +108,9 @@ struct RewindMark: View {
 // MARK: - Formatting
 
 enum Fmt {
+    /// "1 shot", "12 shots"
+    static func shots(_ n: Int) -> String { "\(n) shot\(n == 1 ? "" : "s")" }
+
     static func elapsed(_ seconds: Double) -> String {
         let s = max(0, Int(seconds))
         return String(format: "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
