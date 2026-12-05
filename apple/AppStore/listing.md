@@ -4,16 +4,21 @@ This is the text entered in App Store Connect for version 1.0, submitted for rev
 2026. Character limits are Apple's. The Mac listing uses its own description and review notes,
 given below the iOS ones.
 
+The name and subtitle were changed later the same day, after the iPhone and iPad app went live as
+"Rewnd" with the subtitle "Free, private, on your device". Neither said it was a timelapse app, so
+it ranked poorly in search. Apple releases a name or subtitle change with the next app version to
+be approved.
+
 ## App name (30 max)
 
 ```
-Rewnd
+Rewnd: Timelapse Camera
 ```
 
 ## Subtitle (30 max)
 
 ```
-Free, private, on your device
+Free time lapse video maker
 ```
 
 ## Promotional text (170 max; can be changed any time without a new review)
