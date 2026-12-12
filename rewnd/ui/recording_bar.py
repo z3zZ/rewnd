@@ -4,7 +4,8 @@ only appears elsewhere.
 
 What it shows is worked out by describe(), which has no Qt in it, so the wording is testable on
 its own. States are plain strings with one entry point, RecordingBar.set_state(), so a "paused"
-state (the iPhone app has one) can be added later as one more constant and one more branch.
+state (iOS pauses the camera when the app goes to the background; desktop has no pause yet) can be
+added later as one more constant and one more branch.
 """
 
 import time
