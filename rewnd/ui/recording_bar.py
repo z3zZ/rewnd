@@ -156,7 +156,7 @@ class RecordingBar(QFrame):
         self._ticks += 1
         if self._ticks % BLINK_TICKS == 0:
             self._dot_on = not self._dot_on
-        started = s.meta.get("started") or time.time()
+        started = self.engine.run_started or time.time()   # this run, not the session: see continue
         self.set_state(state_for(self.engine.status), time.time() - started, self.engine.shot_count,
                        self.engine.seconds_to_next(), self.engine.interval)
 
