@@ -627,3 +627,35 @@ def cv_to_qimage(bgr):
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     h, w = rgb.shape[:2]
     return QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888).copy()
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that shortens its text with … in the middle instead of asking for more width.
+
+    For text of unknown length inside a fixed-width panel, like a folder path: a plain QLabel makes the
+    whole panel wider than its scroll area, which pushes the controls beside it out of sight.
+    """
+
+    def __init__(self, text="", name=None, parent=None):
+        super().__init__(parent)
+        if name:
+            self.setObjectName(name)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setMinimumWidth(40)
+        self._full = ""
+        self.setText(text)
+
+    def setText(self, text):
+        self._full = str(text)
+        self._refit()
+
+    def full_text(self):
+        return self._full
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._refit()
+
+    def _refit(self):
+        super().setText(self.fontMetrics().elidedText(self._full, Qt.ElideMiddle, max(10, self.width())))
+
