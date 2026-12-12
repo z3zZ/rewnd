@@ -12,8 +12,8 @@ from rewnd import imaging, schedule
 from rewnd.platform_utils import IS_WINDOWS, free_space
 from rewnd.ui import forms, theme
 from rewnd.ui.schedule_panel import SchedulePanel, clock, restyle
-from rewnd.ui.widgets import (Chips, PreviewView, RecordButton, Section, Segmented, SliderRow, StatusPill,
-                              cv_to_qimage, label)
+from rewnd.ui.widgets import (Chips, ElidedLabel, PreviewView, RecordButton, Section, Segmented, SliderRow,
+                              StatusPill, cv_to_qimage, label)
 
 
 
@@ -391,7 +391,7 @@ class RecordPage(QWidget):
 
         folder_row = QHBoxLayout()
         folder_row.setSpacing(6)
-        self.folder_label = label(self._short_path(cap["output_root"]), "Mono")
+        self.folder_label = ElidedLabel(self._short_path(cap["output_root"]), "Mono")
         self.folder_label.setToolTip(cap["output_root"])
         browse = QPushButton("change…")
         browse.clicked.connect(self._choose_folder)
