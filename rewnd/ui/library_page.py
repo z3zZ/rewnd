@@ -64,6 +64,7 @@ def human_duration(sec):
 
 class SessionCard(QFrame):
     export_clicked = Signal(object)
+    continue_requested = Signal(object)
     changed = Signal()
 
     def __init__(self, session, live=False):
@@ -105,7 +106,7 @@ class SessionCard(QFrame):
         v.addLayout(title_row)
 
         interval = session.meta.get("interval")
-        bits = [f"{len(frames)} frames", human_duration(session.duration())]
+        bits = [f"{len(frames)} frames", human_duration(session.recorded_seconds())]
         if interval:
             bits.append(f"every {interval:g}s")
         v.addWidget(label(" · ".join(bits), "Mono"))
@@ -126,6 +127,10 @@ class SessionCard(QFrame):
         more.setObjectName("Ghost")
         menu = QMenu(more)
         menu.addAction("open folder", lambda: open_path(session.path))
+        self.continue_action = menu.addAction("continue recording",
+                                              lambda: self.continue_requested.emit(self.session))
+        self.continue_blocked = lambda: None   # the library sets this: why nothing can carry on now
+        menu.aboutToShow.connect(self.sync_continue)
         self.rename_action = menu.addAction("rename…", self._rename)
         menu.addSeparator()
         self.delete_action = menu.addAction("delete session…", self._delete)
@@ -134,9 +139,10 @@ class SessionCard(QFrame):
         self.rename_action.setEnabled(not live)
         self.delete_action.setEnabled(not live)
         if live:
-            menu.setToolTipsVisible(True)
             for a in (self.rename_action, self.delete_action):
                 a.setToolTip("Stop the recording first.")
+        menu.setToolTipsVisible(True)
+        self.sync_continue()
         more.setMenu(menu)
         more.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0; }")
         actions.addWidget(more)
@@ -150,6 +156,13 @@ class SessionCard(QFrame):
 
     def heightForWidth(self, w):
         return int((w - 24) * 9 / 16) + 128
+
+    def sync_continue(self):
+        """Carrying on needs the camera and no other recording; checked again each time the menu opens."""
+        why = self.continue_blocked()
+        self.continue_action.setEnabled(why is None)
+        self.continue_action.setToolTip(why or "Carry on recording into this session, at its own interval. "
+                                               "New frames go on the end, in the same folder.")
 
     def _rename(self):
         if self.live:
@@ -174,6 +187,8 @@ class SessionCard(QFrame):
 class LibraryPage(QWidget):
     export_requested = Signal(object)
     folder_chosen = Signal(str)   # the user picked a different sessions folder
+    continue_requested = Signal(object)   # carry on recording into this session
+    continue_blocked = staticmethod(lambda: None)   # MainWindow's: why nothing can carry on now, or None
 
     def __init__(self, cfg):
         super().__init__()
@@ -252,6 +267,9 @@ class LibraryPage(QWidget):
         for s in sessions:
             card = SessionCard(s, live=self._is_live(s))
             card.export_clicked.connect(self.export_requested)
+            card.continue_blocked = self.continue_blocked
+            card.sync_continue()
+            card.continue_requested.connect(self.continue_requested)
             card.changed.connect(self.refresh)
             self.flow.addWidget(card)
         n = len(sessions)

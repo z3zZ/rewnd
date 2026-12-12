@@ -32,6 +32,7 @@ Point any webcam at your desk, hit record, and work. rewnd takes a shot every fe
 - **Smooth motion**, like Skyflow: each video frame blends the shots around it, so movement flows instead of jumping and camera noise averages out. *Light* or *Strong*.
 - **Smooth out flicker**, hold the last frame at the end so your result lands, and choose High / Balanced / Small file quality.
 - **Library.** Every session in one place, with thumbnails. Re-export in a different shape or length any time, rename, play, or delete.
+- **Carry on where you left off.** Stopped by mistake, or the app or computer crashed? *Continue recording* from a session's menu in the library and new shots go on the end of the same session, at its own interval, so there's one folder and one video. After a crash, rewnd offers to pick the last session back up.
 - **Built for long sessions.** Keeps the computer awake while recording, auto-stops after 1–8 hours if you want, and shows free disk space. Wander off to the library and a bar along the top keeps the elapsed time, frame count and next shot in view, warns you if the camera drops, and takes you back to the live view or stops the recording in one click.
 
 | Export | Library |

@@ -315,6 +315,7 @@ class CaptureEngine(threading.Thread):
         self.res_cache = {}
 
         self.session = None
+        self.run_started = None   # when this recording run began; a continued session counts from here
         self.interval = 10.0
         self.jpeg_quality = 95
         self.next_shot = 0.0
@@ -383,6 +384,7 @@ class CaptureEngine(threading.Thread):
     def start_recording(self, session, interval, jpeg_quality=95):
         with self._lock:
             self.session = session
+            self.run_started = time.time()
             self.interval = max(0.2, float(interval))
             self.jpeg_quality = int(jpeg_quality)
             self.shot_count = session.next_index() - 1
@@ -395,6 +397,7 @@ class CaptureEngine(threading.Thread):
         with self._lock:
             s = self.session
             self.session = None
+            self.run_started = None
         return s
 
     def recording(self):
