@@ -349,4 +349,7 @@ QLabel#RecBarTitleWarn {{ color: {warn_t}; font-size: 12px; font-weight: 600; }}
 QLabel#RecBarWarn {{ color: {TEXT_2}; font-size: 12px; }}
 QPushButton#RecBarButton {{ padding: 4px 12px; }}
 QLabel#LiveBadge {{ font-family: "{MONO}"; color: {acc_t}; font-size: 11px; }}
+QPushButton#Danger {{ color: {warn_t}; }}
+QPushButton#Danger:hover {{ color: {warn_t}; border-color: {WARN}; }}
+QPushButton#Danger:disabled {{ color: {DISABLED}; border-color: {BORDER}; }}
 """

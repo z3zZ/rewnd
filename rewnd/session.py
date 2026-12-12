@@ -223,7 +223,7 @@ def list_sessions(root):
         return []
     out = []
     for d in root.iterdir():
-        if not d.is_dir():
+        if not d.is_dir() or d.name.startswith("."):   # dot folders: e.g. a merge still being written
             continue
         if (d / "session.json").exists() or any((d / "frames").glob(FRAME_GLOB)) or any(d.glob(FRAME_GLOB)):
             out.append(Session.open(d))
