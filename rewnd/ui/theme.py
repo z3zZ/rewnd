@@ -339,6 +339,7 @@ QMessageBox, QInputDialog {{ background: {menu}; }}
 QMenu {{ background: {menu}; border: 1px solid {BORDER}; border-radius: 8px; padding: 4px; }}
 QMenu::item {{ padding: 5px 14px; border-radius: 4px; color: {TEXT_2}; }}
 QMenu::item:selected {{ background: {RAISED}; color: {TEXT}; }}
+QMenu::item:disabled {{ color: {DISABLED}; }}
 QMenu::separator {{ height: 1px; background: {BORDER}; margin: 4px 6px; }}
 
 QFrame#RecordingBar {{ background: {rec_bg}; border: none; border-bottom: {rec_edge}; }}

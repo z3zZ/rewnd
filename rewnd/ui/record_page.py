@@ -110,7 +110,6 @@ class RecordPage(QWidget):
         self.engine = engine
         self.accent = cfg["ui"]["accent"]
         self.session = None
-        self.rec_started = None
         self._last_ts = 0.0
         self._last_ambient = 0.0
         self._last_state_ui = 0.0
@@ -540,10 +539,12 @@ class RecordPage(QWidget):
         self.cam_label.setText(f"{cam.label if cam else ''}  ·  {info.get('actual', '').replace('x', '×')}")
         self.set_resolutions(info.get("resolutions", []), info.get("actual"))
 
-    def set_recording(self, session):
+    def set_recording(self, session, interval=None):
+        """interval: what this recording shoots at, when it isn't the setting (carrying on into a
+        session keeps that session's). Shown while it records; the setting comes back after."""
         self.session = session
-        self.rec_started = time.time() if session else None
         rec = session is not None
+        self._show_interval(interval if rec and interval is not None else self.cfg["capture"]["interval"])
         self.cam_combo.setEnabled(not rec and bool(self.cameras))
         self.res_combo.setEnabled(not rec)
         self.int_spin.setEnabled(not rec)
@@ -556,6 +557,18 @@ class RecordPage(QWidget):
         elif self.engine.status == "live":
             self.status.set("live", theme.ACCENT)
         self._force = True
+
+    def _show_interval(self, v):
+        """Show v in the interval controls without writing it to the config."""
+        self.int_spin.blockSignals(True)
+        self.int_spin.setValue(float(v))
+        self.int_spin.blockSignals(False)
+        self.int_chips.sync(v)
+
+    @property
+    def rec_started(self):
+        """When this recording run began (the engine's, so the bar and auto-stop agree), or None."""
+        return self.engine.run_started
 
     def on_shot(self, idx):
         self.stat_frames.set(str(idx))
@@ -575,7 +588,7 @@ class RecordPage(QWidget):
             elapsed = time.time() - self.rec_started
             self.stat_elapsed.set(fmt_duration(elapsed))
             nxt = self.engine.seconds_to_next()
-            interval = max(0.1, self.cfg["capture"]["interval"])
+            interval = max(0.1, self.engine.interval)
             if nxt is not None:
                 self.next_label.setText(f"{nxt:0.0f}s" if nxt >= 1 else "now")
                 self.rec_btn.set_state(True, 1.0 - min(1.0, nxt / interval))
