@@ -93,20 +93,27 @@ def blend(images, weights):
     return cv2.convertScaleAbs(acc)
 
 
-def describe(n_frames, exp):
-    """Human summary of what an export will produce, for the UI."""
+def describe(n_frames, exp, removed=0):
+    """Human summary of what an export will produce, for the UI.
+
+    n_frames is the frames the edit keeps; removed is how many it leaves out (see rewnd/edit.py).
+    """
     fps = max(1, int(exp.get("fps", 30)))
     seq = plan(n_frames, exp)
     secs = len(seq) / fps + float(exp.get("hold_end", 0) or 0)
     used = len(set(seq))
     if not n_frames:
-        return "No frames yet"
+        return "every frame is removed" if removed else "No frames yet"
     if used < n_frames:
-        how = f"uses {used} of {n_frames} frames"
+        how = f"uses {used:,} of {n_frames:,} frames"
     elif len(seq) > n_frames:
         how = f"each frame held {len(seq) / n_frames:.1f}x"
+    elif removed:
+        how = f"{n_frames:,} frames"
     else:
-        how = f"all {n_frames} frames"
+        how = f"all {n_frames:,} frames"
+    if removed:
+        how += f" · {removed:,} removed"
     if SMOOTH_WIDTH.get(exp.get("smooth", "off"), 0) > 0:
         how += " · smooth motion"
     return f"{secs:.1f}s at {fps} fps · {how}"
@@ -120,10 +127,18 @@ def output_name(exp):
 
 
 def export(session, look, exp, ov, out_path=None, progress=None, cancel: threading.Event = None):
-    """Render session -> MP4. Returns the output path. Raises on failure or ExportCancelled."""
-    frames = session.frames()
-    if not frames:
+    """Render session -> MP4. Returns the output path. Raises on failure or ExportCancelled.
+
+    Only the frames the session's edit keeps are used, so fit to length, smooth motion and the
+    stopwatch all work on those: a blend never reaches into a removed frame, and the stopwatch counts
+    real time from the first kept frame (jumping forward over a cut, because that time did pass).
+    """
+    every = session.frames()
+    if not every:
         raise RuntimeError("This session has no frames yet.")
+    frames = session.kept_frames(every)
+    if not frames:
+        raise RuntimeError("Every frame is removed by this session's edit. Restore some frames to export.")
     exe = ffmpeg_exe()
     if not exe:
         raise RuntimeError("ffmpeg wasn't found. Reinstall the requirements (pip install -r requirements.txt).")

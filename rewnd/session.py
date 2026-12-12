@@ -10,12 +10,20 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from rewnd import edit as frame_edit
+
 FRAME_GLOB = "frame_*.jpg"
 FRAME_RE = re.compile(r"frame_(\d+)\.jpg$")
 
 
 def frame_name(idx):
     return f"frame_{idx:06d}.jpg"
+
+
+def frame_number(path):
+    """The number in a frame's file name (frame_000120.jpg -> 120), or None."""
+    m = FRAME_RE.search(Path(path).name)
+    return int(m.group(1)) if m else None
 
 
 @dataclass
@@ -54,19 +62,34 @@ class Session:
 
     @classmethod
     def open(cls, path):
-        path = Path(path)
-        meta = {}
-        mp = path / "session.json"
-        if mp.exists():
-            try:
-                meta = json.loads(mp.read_text(encoding="utf-8"))
-            except Exception:
-                meta = {}
-        return cls(path, meta)
+        return cls(Path(path), _read_meta(Path(path)))
 
     def save_meta(self):
+        # The edit belongs to the export dialog, which can save it through a different Session object
+        # for the same folder (the library's, while the recorder still holds its own). Keep the one on
+        # disk when this object never loaded one, and adopt it, so stopping a recording neither wipes a
+        # trim made meanwhile nor auto-exports without it.
+        if "edit" not in self.meta:
+            on_disk = _read_meta(self.path).get("edit")
+            if on_disk is not None:
+                self.meta["edit"] = on_disk
+        self._write(self.meta)
+
+    def update_meta(self, **keys):
+        """Set only these keys, on top of session.json as it is on disk now.
+
+        For the export dialog: the recorder may have written other keys (like "ended") since this
+        object was read, and a whole-object save would put the old values back.
+        """
+        self.meta.update(keys)
+        merged = _read_meta(self.path) or dict(self.meta)
+        merged.update(keys)
+        self._write(merged)
+        self.meta.update(merged)
+
+    def _write(self, meta):
         tmp = self.path / "session.json.tmp"
-        tmp.write_text(json.dumps(self.meta, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         os.replace(tmp, self.path / "session.json")
 
     # ---------- frames ----------
@@ -78,6 +101,17 @@ class Session:
 
     def frames(self):
         return sorted(self.frames_dir.glob(FRAME_GLOB))
+
+    def edit(self):
+        """This session's trim and cuts, cleaned up (see rewnd/edit.py). Empty means every frame."""
+        return frame_edit.normalise(self.meta.get("edit"))
+
+    def kept_frames(self, frames=None):
+        """The frames the edit keeps, in order. Pass frames to filter a list you already have, instead
+        of listing the folder again. Removed frames stay on disk; they are only left out of exports."""
+        frames = self.frames() if frames is None else frames
+        keep = frame_edit.keeper(self.meta.get("edit"))
+        return [p for p in frames if keep(frame_number(p))]
 
     def next_index(self):
         last = 0
@@ -171,6 +205,16 @@ class Session:
 
     def delete(self):
         shutil.rmtree(self.path)
+
+
+def _read_meta(path):
+    """session.json as a dict; {} when it is missing or unreadable."""
+    mp = Path(path) / "session.json"
+    try:
+        meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+    except Exception:
+        meta = {}
+    return meta if isinstance(meta, dict) else {}
 
 
 def list_sessions(root):
