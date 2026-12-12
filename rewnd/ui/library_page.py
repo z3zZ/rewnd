@@ -13,6 +13,7 @@ from rewnd import imaging
 from rewnd.platform_utils import open_folder, open_path
 from rewnd.session import list_sessions
 from rewnd.ui import theme
+from rewnd.ui.merge_select import MergeSelection
 from rewnd.ui.widgets import FlowLayout, cv_to_qimage, label
 
 
@@ -77,6 +78,7 @@ class SessionCard(QFrame):
         v.setSpacing(10)
 
         frames = session.frames()
+        self.n_frames = len(frames)   # for the merge selection, so it needn't list the folder again
         qimg = None
         if frames:
             raw = cv2.imread(str(frames[-1]))
@@ -199,6 +201,10 @@ class LibraryPage(QWidget):
         change_btn.setToolTip("Choose where new sessions are saved, and which folder the library shows. "
                               "Sessions you've already recorded stay where they are.")
         head.addWidget(change_btn)
+        # "merge…" and its selection mode (rewnd/ui/merge_select.py)
+        self.merging = MergeSelection(self, hide_while_selecting=(open_btn, change_btn))
+        for w in self.merging.widgets():
+            head.addWidget(w)
         refresh = QPushButton("refresh")
         refresh.clicked.connect(self.refresh)
         head.addWidget(refresh)
@@ -259,3 +265,4 @@ class LibraryPage(QWidget):
         self.empty.setVisible(n == 0)
         self.scroll.setVisible(n > 0)
         self.grid_host.updateGeometry()
+        self.merging.attach()

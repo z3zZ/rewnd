@@ -31,7 +31,7 @@ Point any webcam at your desk, hit record, and work. rewnd takes a shot every fe
 - **Doesn't drop out.** The camera stays open for the whole session and reconnects by itself if it disconnects. Stable USB mode (MJPEG) keeps bandwidth low on hubs and long USB extension cables.
 - **Smooth motion**, like Skyflow: each video frame blends the shots around it, so movement flows instead of jumping and camera noise averages out. *Light* or *Strong*.
 - **Smooth out flicker**, hold the last frame at the end so your result lands, and choose High / Balanced / Small file quality.
-- **Library.** Every session in one place, with thumbnails. Re-export in a different shape or length any time, rename, play, or delete.
+- **Library.** Every session in one place, with thumbnails. Re-export in a different shape or length any time, rename, play, or delete. If a recording got split in two (stopped by mistake, or restarted after a crash), *Merge…* copies the parts into one session and leaves the originals alone until you choose to send them to the Recycle Bin.
 - **Built for long sessions.** Keeps the computer awake while recording, auto-stops after 1–8 hours if you want, and shows free disk space. Wander off to the library and a bar along the top keeps the elapsed time, frame count and next shot in view, warns you if the camera drops, and takes you back to the live view or stops the recording in one click.
 
 | Export | Library |
