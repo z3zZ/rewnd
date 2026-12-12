@@ -219,7 +219,7 @@ class ExportDialog(QDialog):
         self._set_edit(self.edit, render=False)
         self.scrub.setFocus()   # so the arrow keys step through frames straight away
         from rewnd.ui.library_page import human_duration
-        self.meta_label.setText(f"{len(self.frames)} frames · {human_duration(session.duration())} recorded")
+        self.meta_label.setText(f"{len(self.frames)} frames · {human_duration(session.recorded_seconds())} recorded")
         self.meta_label.setToolTip(str(session.path))
 
     def _changed(self):

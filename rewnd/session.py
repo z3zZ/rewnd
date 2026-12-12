@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import time
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -196,6 +197,52 @@ class Session:
         if len(stamps) < 2:
             return 0.0
         return max(stamps.values()) - min(stamps.values())
+
+    def last_shot(self):
+        """Capture time of the newest frame, or None when there are none."""
+        stamps = self.timestamps()
+        return max(stamps.values()) if stamps else None
+
+    def part_starts(self):
+        """First frame number of each continuation (see begin_part), sorted. Bad entries are skipped."""
+        out = set()
+        for p in self.meta.get("parts") or ():
+            n = p.get("from_frame") if isinstance(p, dict) else None
+            if isinstance(n, int) and not isinstance(n, bool) and n > 1:
+                out.add(n)
+        return sorted(out)
+
+    def recorded_seconds(self):
+        """Time actually spent recording: each part's own first-to-last span, added up, so the gap
+        between a stop (or a crash) and carrying on isn't counted. Same as duration() for one part."""
+        stamps = self.timestamps()
+        starts = self.part_starts()
+        spans = {}
+        for i, t in stamps.items():
+            k = bisect_right(starts, i)
+            lo, hi = spans.get(k, (t, t))
+            spans[k] = (min(lo, t), max(hi, t))
+        return sum(hi - lo for lo, hi in spans.values())
+
+    def begin_part(self, now=None):
+        """Mark this session as recording again, for carrying on into it.
+
+        Written on top of session.json as it is on disk: "ended" goes back to None, a
+        {"resumed", "from_frame"} entry is added to "parts", and a trim end is cleared (start and
+        cuts stay) because it would leave every new frame out of the video. "started" is untouched.
+        Returns (first new frame number, whether a trim end was cleared). Frames are never touched.
+        """
+        on_disk = _read_meta(self.path)
+        first = self.next_index()
+        parts = [p for p in (on_disk.get("parts") or []) if isinstance(p, dict)]
+        parts.append({"resumed": round(time.time() if now is None else now, 3), "from_frame": first})
+        keys = {"ended": None, "parts": parts}
+        edit = on_disk.get("edit")
+        cleared = isinstance(edit, dict) and frame_edit.normalise(edit)["end"] is not None
+        if cleared:
+            keys["edit"] = dict(edit, end=None)
+        self.update_meta(**keys)
+        return first, cleared
 
     def videos(self):
         return sorted(self.path.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)

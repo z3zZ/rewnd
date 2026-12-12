@@ -2,16 +2,17 @@
 
 import threading
 import time
+from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QImageReader, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QMainWindow, QMessageBox, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from rewnd import APP_NAME, REPO, __version__, config, updates
 from rewnd.camera import CaptureEngine, find_camera, list_cameras
 from rewnd.platform_utils import KeepAwake, open_path, reveal
-from rewnd.session import Session
+from rewnd.session import Session, list_sessions
 from rewnd.ui.export_dialog import ExportDialog, ExportJob, Relay
 from rewnd.ui.library_page import LibraryPage
 from rewnd.ui.record_page import RecordPage
@@ -41,6 +42,8 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1080, 680)
         self.keep_awake = KeepAwake()
         self.session = None
+        self.resumed = False          # the recording carries on into an earlier session
+        self._checked_unfinished = False
         self.jobs = []
         self._export_dlg = None
 
@@ -87,6 +90,8 @@ class MainWindow(QMainWindow):
             lambda: self.engine.set_exposure_schedule(self.cfg["exposure_schedule"]))
         self.library.export_requested.connect(self.open_export)
         self.library.folder_chosen.connect(self._set_sessions_folder)
+        self.library.continue_requested.connect(self._continue_from_library)
+        self.library.continue_blocked = self._continue_blocked
         self.record.ambient_changed.connect(self.backdrop.set_ambient)
 
         self._save_timer = QTimer(self)
@@ -241,6 +246,9 @@ class MainWindow(QMainWindow):
         if state == "reconnecting" and self.session is not None and msg:
             self.toast.show_message("camera dropped", "Still recording. Shots resume as soon as it's back.",
                                     timeout=5000)
+        if state == "live" and not self._checked_unfinished:
+            self._checked_unfinished = True
+            self.check_unfinished()
 
     # ---------- updates ----------
 
@@ -305,6 +313,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Can't create session", f"Couldn't create the session folder:\n{e}")
             return
         config.save(self.cfg)
+        self.resumed = False
         self.engine.start_recording(self.session, self.cfg["capture"]["interval"],
                                     self.cfg["capture"].get("jpeg_quality", 95))
         if self.cfg["capture"].get("keep_awake", True):
@@ -314,18 +323,146 @@ class MainWindow(QMainWindow):
         self.toast.hide()
         self._sync_recording_ui()
 
+    def _continue_blocked(self):
+        """Why no session can be carried on into right now, or None. The library asks this."""
+        if self.session is not None:
+            return "Stop the recording first."
+        if self.engine.status != "live":
+            return "Wait for the camera to come up first."
+        return None
+
+    def _continue_from_library(self, session):
+        if self.continue_recording(session):
+            self.go(0)
+
+    def continue_recording(self, session_or_path):
+        """Carry on recording into an earlier session: same folder, frames numbered on from its
+        last one, at its own interval so both parts play at the same speed. True if it started."""
+        if self.session is not None:
+            self.toast.show_message("already recording", "Stop this recording first, then carry on the other one.",
+                                    timeout=4000)
+            return False
+        if self.engine.status != "live":
+            self.toast.show_message("no camera yet", "Wait for the preview to show up, then try again.",
+                                    timeout=4000)
+            return False
+        path = Path(getattr(session_or_path, "path", session_or_path))
+        if not path.is_dir():
+            self.toast.show_message("session's gone", "Its folder isn't there any more. It may have been moved "
+                                    "or deleted.", timeout=5000)
+            return False
+        s = Session.open(path)   # fresh: the library's copy can be older than session.json
+        try:
+            first, cleared = s.begin_part()
+        except OSError as e:
+            self.toast.show_message("can't carry on", f"Couldn't write to the session folder: {e}", timeout=6000)
+            return False
+        try:
+            interval = float(s.meta.get("interval") or self.cfg["capture"]["interval"])
+        except (TypeError, ValueError):
+            interval = float(self.cfg["capture"]["interval"])
+        self.session = s
+        self.resumed = True
+        self.engine.start_recording(s, interval, self.cfg["capture"].get("jpeg_quality", 95))
+        if self.cfg["capture"].get("keep_awake", True):
+            self.keep_awake.start()
+        self.record.set_recording(s, interval)
+        self.record.on_shot(first - 1)
+        notes = [f"Back into {s.title.lower()}: new shots start at frame {first}, one every {interval:g}s."]
+        if cleared:
+            notes.append("Its trim end is cleared so they make it into the video. Cuts are kept.")
+        if self._size_differs(s):
+            notes.append("The camera size has changed since, so the video will scale the two parts to match.")
+        self.toast.show_message("carrying on", " ".join(notes), timeout=8000 if len(notes) > 1 else 4000)
+        self._sync_recording_ui()
+        return True
+
+    def _size_differs(self, s):
+        """Is the camera shooting at a different size from the session's settings or its last frame?"""
+        size = self.engine.actual_size
+        if not size:
+            return False
+        now = f"{size[0]}x{size[1]}"
+        saved = s.meta.get("resolution")
+        if saved and str(saved) != now:
+            return True
+        frames = s.frames()
+        if frames:
+            last = QImageReader(str(frames[-1])).size()   # reads the header only
+            if last.isValid() and (last.width(), last.height()) != tuple(size):
+                return True
+        return False
+
+    UNFINISHED_HOURS = 12
+
+    def check_unfinished(self):
+        """After a crash: offer to carry on the most recent session that never got its "ended", if
+        it has frames and the last one is recent. Asks once per launch, never continues by itself."""
+        if self.session is not None:
+            return
+        cutoff = time.time() - self.UNFINISHED_HOURS * 3600
+        best, best_t = None, None
+        try:
+            sessions = list_sessions(self.cfg["capture"]["output_root"])
+        except OSError:
+            return
+        for s in sessions:
+            if s.meta.get("ended") is not None or not s.meta:
+                continue
+            log = s.path / "frames.jsonl"
+            try:   # the log is appended to on every shot, so its age is cheap to check first
+                if log.exists() and log.stat().st_mtime < cutoff:
+                    continue
+            except OSError:
+                continue
+            t = s.last_shot()
+            if t is not None and t >= cutoff and (best_t is None or t > best_t):
+                best, best_t = s, t
+        if best is None:
+            return
+        n = len(best.frames())
+        if not n:
+            return
+        self.toast.show_message(
+            "last session didn't finish",
+            f"{n} frame{'s' if n != 1 else ''} from {best.title.lower()}. Carry on into it?",
+            actions=[("continue it", lambda: self._continue_unfinished(best)),
+                     ("leave it", lambda: self._leave_unfinished(best))])
+
+    def _continue_unfinished(self, s):
+        self.toast.hide()
+        if self.continue_recording(s.path):
+            self.go(0)
+
+    def _leave_unfinished(self, s):
+        """Mark it finished, at its last shot, so it isn't offered again."""
+        self.toast.hide()
+        if not s.path.is_dir():
+            return
+        s = Session.open(s.path)
+        if s.meta.get("ended") is None:
+            s.update_meta(ended=s.last_shot() or time.time())
+        if self.stack.currentIndex() == 1:
+            self.library.refresh()
+
     def stop_recording(self):
         s = self.engine.stop_recording()
+        resumed, self.resumed = self.resumed, False
         self.keep_awake.stop()
         self.record.set_recording(None)
         self.session = None
         if s is None:
             self._sync_recording_ui()
             return
-        s.meta["ended"] = time.time()
-        # Framing and overlay choices made during the recording belong to this session.
-        s.meta.update(look=self.cfg["look"], overlay=self.cfg["overlay"], export=self.cfg["export"])
-        s.save_meta()
+        if resumed:
+            # A session carried on into keeps the look, overlay and export it already had, and
+            # anything else written meanwhile (a trim from the export dialog): only "ended" changes.
+            s.update_meta(ended=time.time())
+        else:
+            s.meta["ended"] = time.time()
+            # Framing and overlay choices made during the recording belong to this session.
+            s.meta.update(look=self.cfg["look"], overlay=self.cfg["overlay"], export=self.cfg["export"])
+            s.save_meta()
         self._sync_recording_ui()   # after the save, so a visible library rebuilds from the final session.json
         n = len(s.frames())
         if n == 0:
@@ -367,8 +504,10 @@ class MainWindow(QMainWindow):
     def _tick(self):
         self._update_clock()
         if self.session is not None:
+            # Counted from when this run began, so carrying on into an old session doesn't stop at once.
             mins = int(self.cfg["capture"].get("auto_stop_minutes", 0) or 0)
-            if mins and time.time() - self.session.meta.get("started", time.time()) >= mins * 60:
+            began = self.engine.run_started or time.time()
+            if mins and time.time() - began >= mins * 60:
                 self.stop_recording()
         if int(time.time()) % 30 == 0:
             self.record.refresh_disk()
@@ -435,7 +574,9 @@ class MainWindow(QMainWindow):
                 e.ignore()
                 return
             s = self.engine.stop_recording()
-            if s:
+            if s and self.resumed:
+                s.update_meta(ended=time.time())
+            elif s:
                 s.meta["ended"] = time.time()
                 s.save_meta()
         for job in list(self.jobs):
