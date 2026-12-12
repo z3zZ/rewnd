@@ -15,6 +15,7 @@ from rewnd.session import Session
 from rewnd.ui.export_dialog import ExportDialog, ExportJob, Relay
 from rewnd.ui.library_page import LibraryPage
 from rewnd.ui.record_page import RecordPage
+from rewnd.ui.recording_bar import RecordingBar
 from rewnd.ui import theme
 from rewnd.ui.colour import ColourButton
 from rewnd.ui.widgets import GlassBackdrop, Logo, Segmented, Toast, Wordmark, label
@@ -41,6 +42,7 @@ class MainWindow(QMainWindow):
         self.keep_awake = KeepAwake()
         self.session = None
         self.jobs = []
+        self._export_dlg = None
 
         self.bridge = EngineBridge()
         self.engine = CaptureEngine(
@@ -56,6 +58,11 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
         v.addWidget(self._top_bar())
+        # Shown only while recording and off the record page; hidden it takes no space.
+        self.rec_bar = RecordingBar(self.engine)
+        self.rec_bar.open_live.connect(lambda: self.go(0))
+        self.rec_bar.stop_clicked.connect(self.stop_recording)
+        v.addWidget(self.rec_bar)
 
         self.record = RecordPage(cfg, self.engine)
         self.library = LibraryPage(cfg)
@@ -180,6 +187,7 @@ class MainWindow(QMainWindow):
         self.tagline.setText(theme.tagline_html())
         self.backdrop.retheme()
         self.record.set_status(self.engine.status)
+        self.rec_bar.retheme()
         for w in self.findChildren(QWidget):
             w.update()
         self._schedule_save()
@@ -197,6 +205,7 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentIndex(i)
         if i == 1:
             self.library.refresh()
+        self._sync_recording_ui()
 
     def _space(self):
         if self.stack.currentIndex() == 0:
@@ -227,6 +236,8 @@ class MainWindow(QMainWindow):
 
     def _on_status(self, state, msg):
         self.record.set_status(state, msg)
+        if self.rec_bar.isVisible():
+            self.rec_bar.refresh()
         if state == "reconnecting" and self.session is not None and msg:
             self.toast.show_message("camera dropped", "Still recording. Shots resume as soon as it's back.",
                                     timeout=5000)
@@ -301,6 +312,7 @@ class MainWindow(QMainWindow):
         self.record.set_recording(self.session)
         self.record.on_shot(0)
         self.toast.hide()
+        self._sync_recording_ui()
 
     def stop_recording(self):
         s = self.engine.stop_recording()
@@ -308,11 +320,13 @@ class MainWindow(QMainWindow):
         self.record.set_recording(None)
         self.session = None
         if s is None:
+            self._sync_recording_ui()
             return
         s.meta["ended"] = time.time()
         # Framing and overlay choices made during the recording belong to this session.
         s.meta.update(look=self.cfg["look"], overlay=self.cfg["overlay"], export=self.cfg["export"])
         s.save_meta()
+        self._sync_recording_ui()   # after the save, so a visible library rebuilds from the final session.json
         n = len(s.frames())
         if n == 0:
             self.toast.show_message("nothing captured", "The session stopped before the first shot.", timeout=5000)
@@ -325,6 +339,30 @@ class MainWindow(QMainWindow):
 
     def _on_shot(self, idx, _path):
         self.record.on_shot(idx)
+        if self.rec_bar.isVisible():
+            self.rec_bar.refresh()
+
+    def _sync_recording_ui(self):
+        """Everything outside the record page that says a session is recording: the bar (only
+        off the record page, which shows all of it already), the window title (so the taskbar and
+        alt-tab show it), the library's live card and an open export dialog's title."""
+        rec = self.session is not None
+        self.rec_bar.setVisible(rec and self.stack.currentIndex() != 0)
+        self.setWindowTitle(f"{APP_NAME} · recording" if rec else APP_NAME)
+        live = self.session.path if rec else None
+        if live != self.library.live:
+            self.library.set_live_session(live)
+        if self._export_dlg is not None:
+            self._title_export(self._export_dlg)
+
+    STILL_RECORDING = " · still recording"
+
+    def _title_export(self, dlg):
+        """The export dialog is modal and covers the bar, so its title carries the news instead."""
+        t = dlg.windowTitle()
+        if t.endswith(self.STILL_RECORDING):
+            t = t[:-len(self.STILL_RECORDING)]
+        dlg.setWindowTitle(t + (self.STILL_RECORDING if self.session is not None else ""))
 
     def _tick(self):
         self._update_clock()
@@ -368,7 +406,14 @@ class MainWindow(QMainWindow):
     def open_export(self, session):
         dlg = ExportDialog(session, self.cfg, self.accent, self)
         dlg.saved_defaults.connect(self._save_defaults)
-        dlg.exec()
+        # Capture runs on the engine thread and its callbacks are queued signals, which the
+        # dialog's own event loop delivers, so a recording carries on behind it.
+        self._export_dlg = dlg
+        self._title_export(dlg)
+        try:
+            dlg.exec()
+        finally:
+            self._export_dlg = None
         self.library.refresh()
 
     def _save_defaults(self, look, exp, ov):
