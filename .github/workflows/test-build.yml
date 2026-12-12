@@ -1,0 +1,27 @@
+# Temporary: builds a Windows test copy of this branch as a workflow artifact.
+# Lives only on the test/continue-merge branch; it never touches releases.
+name: Test build (Windows)
+on:
+  push:
+    branches: [test/continue-merge]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build app
+        run: python build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rewnd-windows-test
+          path: dist/rewnd
+          retention-days: 3
