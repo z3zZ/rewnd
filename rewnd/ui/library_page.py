@@ -1,5 +1,7 @@
 """Library: every past session as a card, with export, play, rename and delete."""
 
+from pathlib import Path
+
 import cv2
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPainter, QPainterPath
@@ -64,10 +66,11 @@ class SessionCard(QFrame):
     export_clicked = Signal(object)
     changed = Signal()
 
-    def __init__(self, session):
+    def __init__(self, session, live=False):
         super().__init__()
         self.setObjectName("Card")
         self.session = session
+        self.live = live   # being recorded right now
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         v = QVBoxLayout(self)
         v.setContentsMargins(12, 12, 12, 12)
@@ -92,6 +95,10 @@ class SessionCard(QFrame):
         self.title = label(session.title.lower(), "H2")
         title_row.addWidget(self.title, 1)
         videos = session.videos()
+        if live:
+            self.live_badge = label("● recording", "LiveBadge")
+            self.live_badge.setToolTip("This session is recording right now.")
+            title_row.addWidget(self.live_badge)
         if videos:
             badge = label(f"{len(videos)} video{'s' if len(videos) > 1 else ''}", "Mono")
             title_row.addWidget(badge)
@@ -119,9 +126,17 @@ class SessionCard(QFrame):
         more.setObjectName("Ghost")
         menu = QMenu(more)
         menu.addAction("open folder", lambda: open_path(session.path))
-        menu.addAction("rename…", self._rename)
+        self.rename_action = menu.addAction("rename…", self._rename)
         menu.addSeparator()
-        menu.addAction("delete session…", self._delete)
+        self.delete_action = menu.addAction("delete session…", self._delete)
+        # While it records: deleting would pull the folder out from under the capture, and a rename
+        # would be overwritten when the recording stops and writes its own session.json.
+        self.rename_action.setEnabled(not live)
+        self.delete_action.setEnabled(not live)
+        if live:
+            menu.setToolTipsVisible(True)
+            for a in (self.rename_action, self.delete_action):
+                a.setToolTip("Stop the recording first.")
         more.setMenu(menu)
         more.setStyleSheet("QPushButton::menu-indicator { image: none; width: 0; }")
         actions.addWidget(more)
@@ -137,6 +152,8 @@ class SessionCard(QFrame):
         return int((w - 24) * 9 / 16) + 128
 
     def _rename(self):
+        if self.live:
+            return
         text, ok = QInputDialog.getText(self, "Rename session", "Name", text=self.title.text())
         if ok and text.strip():
             self.session.meta["title"] = text.strip()
@@ -144,6 +161,8 @@ class SessionCard(QFrame):
             self.title.setText(text.strip())
 
     def _delete(self):
+        if self.live:
+            return
         n = len(self.session.frames())
         r = QMessageBox.question(self, "Delete session",
                                  f"Delete this session and its {n} frames and videos? This can't be undone.")
@@ -160,6 +179,7 @@ class LibraryPage(QWidget):
         super().__init__()
         self.setObjectName("Page")
         self.cfg = cfg
+        self.live = None   # path of the session being recorded, if any
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(14)
@@ -207,6 +227,22 @@ class LibraryPage(QWidget):
         if d and d != self.cfg["capture"]["output_root"]:
             self.folder_chosen.emit(d)
 
+    def set_live_session(self, path):
+        """Mark the session at `path` as recording (None: nothing is). Called by MainWindow on
+        start and stop; rebuilds the cards if they're on screen, so the badge and the final frame
+        count are right as soon as the recording ends."""
+        self.live = Path(path) if path is not None else None
+        if self.isVisible():
+            self.refresh()
+
+    def _is_live(self, session):
+        if self.live is None:
+            return False
+        try:
+            return Path(session.path).resolve() == self.live.resolve()
+        except OSError:
+            return False
+
     def refresh(self):
         while self.flow.count():
             item = self.flow.takeAt(0)
@@ -214,7 +250,7 @@ class LibraryPage(QWidget):
                 item.widget().deleteLater()
         sessions = list_sessions(self.cfg["capture"]["output_root"])
         for s in sessions:
-            card = SessionCard(s)
+            card = SessionCard(s, live=self._is_live(s))
             card.export_clicked.connect(self.export_requested)
             card.changed.connect(self.refresh)
             self.flow.addWidget(card)

@@ -226,6 +226,16 @@ def stylesheet():
     handle = TEXT if DARK else "#FFFFFF"
     handle_edge = TEXT if DARK else HOVER_EDGE
     scroll_handle = RAISED if DARK else TEXT_3
+    # the recording bar: a wash of the accent (or the warning colour when the camera drops)
+    # (aero: a tint goes muddy over the sky, so it gets the top bar's glass with a coloured edge)
+    tint = 0.10 if DARK else 0.07
+    rec_bg = "rgba({}, {}, {}, {})".format(*QColor(ACCENT).getRgb()[:3], tint)
+    warn_bg = "rgba({}, {}, {}, {})".format(*QColor(WARN).getRgb()[:3], tint + 0.04)
+    rec_edge = warn_edge = f"1px solid {BORDER}"
+    if NAME == "aero":
+        rec_bg = warn_bg = topbar
+        rec_edge, warn_edge = f"2px solid {acc}", f"2px solid {WARN}"
+    warn_t = WARN if DARK else readable_on_light(WARN)
 
     return f"""
 * {{
@@ -330,4 +340,13 @@ QMenu {{ background: {menu}; border: 1px solid {BORDER}; border-radius: 8px; pad
 QMenu::item {{ padding: 5px 14px; border-radius: 4px; color: {TEXT_2}; }}
 QMenu::item:selected {{ background: {RAISED}; color: {TEXT}; }}
 QMenu::separator {{ height: 1px; background: {BORDER}; margin: 4px 6px; }}
+
+QFrame#RecordingBar {{ background: {rec_bg}; border: none; border-bottom: {rec_edge}; }}
+QFrame#RecordingBarWarn {{ background: {warn_bg}; border: none; border-bottom: {warn_edge}; }}
+QLabel#RecBarSep {{ color: {TEXT_DIM}; font-size: 11px; }}
+QLabel#RecBarTitle {{ color: {acc_t}; font-size: 12px; font-weight: 600; }}
+QLabel#RecBarTitleWarn {{ color: {warn_t}; font-size: 12px; font-weight: 600; }}
+QLabel#RecBarWarn {{ color: {TEXT_2}; font-size: 12px; }}
+QPushButton#RecBarButton {{ padding: 4px 12px; }}
+QLabel#LiveBadge {{ font-family: "{MONO}"; color: {acc_t}; font-size: 11px; }}
 """
