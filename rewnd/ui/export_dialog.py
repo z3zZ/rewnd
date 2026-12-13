@@ -48,6 +48,23 @@ class ExportJob(QObject):
             self.thread.quit()
 
 
+_LIVE = set()   # jobs whose worker thread may still be running; see _hold
+
+
+def _hold(job):
+    """Keep a job, and the QThread it owns, alive until that thread has really ended.
+
+    A job announces "done" from inside its thread a moment before the thread stops. The window that
+    was waiting usually lets go of the job right then, and if that was the last reference Qt destroys
+    a QThread that is still running, which aborts the whole app ("QThread: Destroyed while thread is
+    still running"). Holding the job here until its thread has finished closes that gap, whatever the
+    window does with its own reference.
+    """
+    for j in [j for j in _LIVE if j.thread.isFinished()]:
+        _LIVE.discard(j)
+    _LIVE.add(job)
+
+
 class Relay(QObject):
     """Lives on the UI thread. Job signals connected to its slots are queued onto the UI thread,
     so handlers can safely touch widgets (plain lambdas would run on the worker thread)."""
@@ -55,6 +72,8 @@ class Relay(QObject):
     def __init__(self, job, on_progress=None, on_done=None, on_failed=None, on_finished=None, parent=None):
         super().__init__(parent)
         self._p, self._d, self._f, self._fin = on_progress, on_done, on_failed, on_finished
+        self._job = job
+        _hold(job)
         job.progress.connect(self.progress)
         job.done.connect(self.done)
         job.failed.connect(self.failed)
@@ -77,6 +96,10 @@ class Relay(QObject):
 
     @Slot()
     def finished(self):
+        job, self._job = self._job, None
+        if job is not None:
+            job.thread.wait(5000)   # "finished" is announced just before the thread has fully ended
+            _LIVE.discard(job)
         if self._fin:
             self._fin()
 
