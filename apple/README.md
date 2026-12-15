@@ -20,6 +20,7 @@ These are the features the desktop app got in 1.5. The session files they write 
 - **Recording bar:** while recording, every page but Record shows the elapsed time, the shots taken, a countdown to the next shot, *Back to live view* and *Stop*. On iPhone it's a pill. It says when the camera has dropped. On iPhone and iPad a line appears when the app comes back after shots were skipped in the background.
 - **Trim and cut at export:** a strip under the scrubber shows kept and removed stretches, with a handle to drag at each end. *Start here*, *End here*, *Cut from here* then *Cut to here*, and *Restore all shots*. On the Mac: `I`, `O`, `X` and the arrow keys, and a field to type the shots to remove (`120-180, 400, 950-`). Nothing is deleted; the choice is saved as `edit` in `session.json`, and a session trimmed on the desktop app exports the same way here.
 - **Merge sessions:** pick two or more sessions in the library to copy into one new session, ordered by capture time. A review screen shows the order, the space needed and anything worth knowing first (different picture sizes or intervals, overlaps, gaps). Afterwards, keeping the originals is the default. On the Mac the other choice moves them to the Trash; on iPhone and iPad it deletes them, and says that can't be undone.
+- **Live Activity (iPhone and iPad):** while a recording is going, the Lock Screen and Dynamic Island show the shot count. iOS pauses the camera once rewnd leaves the screen, so what they mostly say is "Paused", for how long, and "Open rewnd to carry on". Tapping opens the app. It ends when recording stops, and a note left by a run that was killed is cleared at the next launch. It is display only: no session file is read or written for it.
 
 Typing shot numbers is Mac only; the iPhone and iPad use the strip and buttons.
 
@@ -59,8 +60,10 @@ Not ported yet: scheduled exposure, HDR bracketing, smooth motion and deflicker.
 ```
 apple/
   Rewnd.xcodeproj
-  Config/            Info.plist additions, macOS entitlements
+  Config/            Info.plist additions for the app and the extension, macOS entitlements
   RewndTests/        unit tests
+  Shared/            RecordingStatus.swift, compiled into the app and the extension
+  RewndLive/         the Live Activity extension (iOS only, bundle id dev.rewnd.app.live)
   Rewnd/
     RewndApp.swift   app, window, top bar, update banner
     RecordView.swift / SettingsPanel.swift

@@ -109,6 +109,14 @@ struct ContentView: View {
         // can't start by itself the next time the page is opened.
         .onChange(of: page) { if page != .record { pendingContinue = nil } }
         .onChange(of: scenePhase) { phaseChanged() }
+        .onChange(of: recorder.isRecording) {
+            if recorder.isRecording {
+                LiveStatus.began(title: recorder.session?.title ?? "rewnd", interval: recorder.interval, shots: recorder.frameCount)
+            } else {
+                LiveStatus.ended()
+            }
+        }
+        .task { LiveStatus.clearLeftovers() }
         .task(id: notice) {
             guard notice != nil else { return }
             try? await Task.sleep(for: .seconds(9))
@@ -235,7 +243,10 @@ struct ContentView: View {
         guard !Platform.isMac else { return }
         switch scenePhase {
         case .background:
-            if recorder.isRecording, leftAt == nil { leftAt = Date() }
+            if recorder.isRecording, leftAt == nil {
+                leftAt = Date()
+                LiveStatus.update(shots: recorder.frameCount, pausedAt: leftAt)
+            }
         case .active:
             if let t = leftAt, recorder.isRecording {
                 let gap = Date().timeIntervalSince(t)
@@ -243,6 +254,7 @@ struct ContentView: View {
                     notice = "Paused for \(Fmt.short(gap)) while rewnd was closed. No shots were taken then."
                 }
             }
+            if leftAt != nil, recorder.isRecording { LiveStatus.update(shots: recorder.frameCount, pausedAt: nil) }
             leftAt = nil
         default:
             break
