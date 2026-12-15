@@ -28,6 +28,33 @@ final class EditTests: SessionTestCase {
         XCTAssertEqual(FrameEdit.merge([5...9, 8...12, 13...14]), [5...14])
     }
 
+    func testParseAndFormatRangesRoundTrip() throws {
+        XCTAssertEqual(try FrameEdit.parseRanges("120-180, 400, 950-", last: 1000), [120...180, 400...400, 950...1000])
+        XCTAssertEqual(try FrameEdit.parseRanges("  "), [])
+        XCTAssertEqual(try FrameEdit.parseRanges("-5; 10 – 12  20..22 30 to 31 41-40", last: 99),
+                       [1...5, 10...12, 20...22, 30...31, 40...41])
+        XCTAssertEqual(try FrameEdit.parseRanges("3-6, 5-9, 10"), [3...10])
+        for bad in ["abc", "1-2-3", "-", "12x", "0", "5-0", "99999999999999999999999"] {
+            XCTAssertThrowsError(try FrameEdit.parseRanges(bad, last: 50), bad)
+        }
+        XCTAssertThrowsError(try FrameEdit.parseRanges("40-60", last: 50)) {
+            XCTAssertEqual($0.localizedDescription, "There's no shot 60. The last is 50")
+        }
+        XCTAssertThrowsError(try FrameEdit.parseRanges("40-"), "an open end needs to know the last frame")
+        for cuts in [[], [1...1], [3...9, 12...12, 100...2000]] as [[ClosedRange<Int>]] {
+            XCTAssertEqual(try FrameEdit.parseRanges(FrameEdit.formatRanges(cuts)), cuts)
+        }
+        XCTAssertEqual(FrameEdit.formatRanges([400...400, 120...180]), "120-180, 400")
+    }
+
+    func testTypedCutsReplaceTheCutsAndKeepTheTrim() {
+        let e = FrameEdit(start: 5, end: 90, cuts: [10...12]).withCuts([45...50, 30...44])
+        XCTAssertEqual(e.start, 5)
+        XCTAssertEqual(e.end, 90)
+        XCTAssertEqual(cuts(e), [[30, 50]])
+        XCTAssertTrue(FrameEdit(cuts: [10...12]).withCuts([]).isEmpty)
+    }
+
     func testJSONRoundTripsThroughSessionJSON() throws {
         let e = FrameEdit.normalise(["start": 40, "end": 560, "cuts": [[200, 260]]])
         let data = try JSONSerialization.data(withJSONObject: ["edit": e.json])

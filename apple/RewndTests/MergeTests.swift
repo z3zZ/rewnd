@@ -67,11 +67,11 @@ final class MergeTests: SessionTestCase {
         XCTAssertEqual(names(p.skipped), ["empty"])
         XCTAssertFalse(p.interleaved)
         let text = p.warnings.joined(separator: " ")
-        XCTAssertTrue(text.contains("The sessions have different frame sizes (32×18, 64×36). The video will scale them to match."), text)
+        XCTAssertTrue(text.contains("The sessions have different picture sizes (32×18, 64×36). The video will scale them to match."), text)
         XCTAssertTrue(text.contains("(every 10s, every 30s), so the parts will play at different speeds."), text)
         XCTAssertTrue(text.contains("There's 2h 10m between “Early” and"), text)        // t0+30 -> t0+2h10m30s
         XCTAssertTrue(text.contains("The stopwatch will jump forward by 2h 10m."), text)
-        XCTAssertTrue(text.contains("“Nothing” has no frames, so it's skipped."), text)
+        XCTAssertTrue(text.contains("“Nothing” has no shots, so it's skipped."), text)
         XCTAssertFalse(text.contains("overlap"))
         XCTAssertFalse(text.contains("free space"))
 
@@ -88,7 +88,7 @@ final class MergeTests: SessionTestCase {
         let p = try Merge.plan([a, c], root: nil)
         XCTAssertTrue(p.interleaved)
         XCTAssertEqual(p.edits, 1)
-        XCTAssertEqual(p.warnings, ["Some sessions overlap in time, so their frames will be interleaved by capture time. "
+        XCTAssertEqual(p.warnings, ["Some sessions overlap in time, so their shots will be interleaved by capture time. "
                                     + "Their trims and cuts can't be carried over."])
     }
 
@@ -101,7 +101,7 @@ final class MergeTests: SessionTestCase {
             guard case .tooFew = failure({ _ = try Merge.merge(bad, root: root) }) else { return XCTFail("merge \(names(bad))") }
         }
         XCTAssertEqual(snapshot(root), before)
-        XCTAssertEqual(MergeError.tooFew.errorDescription, "Pick at least two sessions that have frames to merge.")
+        XCTAssertEqual(MergeError.tooFew.errorDescription, "Pick at least two sessions that have shots to merge.")
     }
 
     // MARK: the merge
@@ -382,7 +382,7 @@ final class MergeTests: SessionTestCase {
         try FileManager.default.copyItem(at: b.frames()[0], to: b.framesDir.appendingPathComponent("frame_000099.jpg"))
         r = Merge.stillSafeToRemove(merged: m, sessions: [a, b, other])
         XCTAssertEqual(r.ok, [a])
-        XCTAssertEqual(r.keep.map(\.1), ["it has new frames since the merge", "it wasn't part of the merge"])
+        XCTAssertEqual(r.keep.map(\.1), ["it has new shots since the merge", "it wasn't part of the merge"])
     }
 
     func testRemoveOriginalsReportsAFolderThatIsGone() throws {

@@ -367,8 +367,16 @@ final class SessionStore: ObservableObject {
         return out.sorted { $0.started > $1.started }
     }
 
-    func delete(_ s: Session) {
-        try? s.delete()
+    /// Takes a session out of the library. On the Mac it goes to the Trash, where it can be put
+    /// back; a folder the Trash won't take stays where it is. False when nothing was removed.
+    @discardableResult
+    func delete(_ s: Session) -> Bool {
+        do {
+            if Session.canTrash { try s.trash() } else { try s.delete() }
+        } catch {
+            return false
+        }
         sessions.removeAll { $0 == s }
+        return true
     }
 }
