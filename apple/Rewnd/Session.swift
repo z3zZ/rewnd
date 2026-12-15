@@ -60,10 +60,40 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
         return Session(url: url, meta: meta)
     }
 
-    func saveMeta() throws {
-        let snapshot = withMeta { $0 }
-        let data = try JSONSerialization.data(withJSONObject: snapshot, options: [.prettyPrinted, .sortedKeys])
+    /// session.json as a dictionary; empty when it is missing or unreadable.
+    static func readMeta(_ url: URL) -> [String: Any] {
+        guard let data = try? Data(contentsOf: url.appendingPathComponent("session.json")),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return obj
+    }
+
+    private static func write(_ meta: [String: Any], to url: URL) throws {
+        let data = try JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: url.appendingPathComponent("session.json"), options: .atomic)
+    }
+
+    /// Writes this object's whole copy. Only for a session this object has just created: anywhere
+    /// else it could put back old values over what another screen saved. Use `updateMeta`.
+    private func saveMeta() throws {
+        try Self.write(withMeta { $0 }, to: url)
+    }
+
+    /// Set only these keys, on top of session.json as it is on disk now (nil writes null). Port of
+    /// the desktop update_meta. The recorder holds one Session for a folder while the library and
+    /// export screens hold others, so a whole-object save from any of them would undo the rest.
+    func updateMeta(_ keys: [String: Any?]) throws {
+        let clean = keys.mapValues { $0 ?? NSNull() }
+        var merged = Self.readMeta(url)
+        if merged.isEmpty { merged = withMeta { $0 } }
+        merged.merge(clean) { _, new in new }
+        try Self.write(merged, to: url)
+        withMeta { $0.merge(merged) { _, new in new } }
+    }
+
+    /// Pick up what other Session objects for this folder have saved since this one was read.
+    func refresh() {
+        let disk = Self.readMeta(url)
+        if !disk.isEmpty { withMeta { $0 = disk } }
     }
 
     private func withMeta<T>(_ body: (inout [String: Any]) -> T) -> T {
@@ -72,7 +102,6 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
     }
 
     func meta(_ key: String) -> Any? { withMeta { $0[key] } }
-    func setMeta(_ key: String, _ value: Any?) { withMeta { $0[key] = value ?? NSNull() } }
 
     // MARK: settings stored with the session
 
@@ -82,10 +111,19 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
 
     /// Remember the last export settings so the next re-export starts from them.
     func remember(look: Look, overlay: Overlay, export: ExportSettings) {
-        setMeta("look", JSON.object(look))
-        setMeta("overlay", JSON.object(overlay))
-        setMeta("export", JSON.object(export))
-        try? saveMeta()
+        try? updateMeta(["look": JSON.object(look), "overlay": JSON.object(overlay), "export": JSON.object(export)])
+    }
+
+    // MARK: trim and cuts
+
+    /// This session's trim and cuts, cleaned up (see Edit.swift). Empty means every frame.
+    var edit: FrameEdit { FrameEdit.normalise(meta("edit")) }
+
+    /// The frames the edit keeps, in order. Removed frames stay on disk; they are only left out of
+    /// exports. Pass `frames` to filter a list you already have.
+    func keptFrames(_ frames: [URL]? = nil) -> [URL] {
+        let keep = edit.keeper()
+        return (frames ?? self.frames()).filter { keep(Self.frameIndex($0.lastPathComponent)) }
     }
 
     // MARK: frames
@@ -167,14 +205,65 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
     }
 
     func rename(_ title: String) {
-        setMeta("title", title.trimmingCharacters(in: .whitespacesAndNewlines))
-        try? saveMeta()
+        try? updateMeta(["title": title.trimmingCharacters(in: .whitespacesAndNewlines)])
     }
 
     func duration() -> Double {
         let ts = timestamps().values
         guard let lo = ts.min(), let hi = ts.max() else { return 0 }
         return hi - lo
+    }
+
+    /// Capture time of the newest frame, or nil when there are none.
+    func lastShot() -> Double? { timestamps().values.max() }
+
+    /// Whether session.json says the recording was finished. False while recording, and for a
+    /// session the app was killed in the middle of.
+    var hasEnded: Bool { (meta("ended") as? NSNumber) != nil }
+    var hasMeta: Bool { withMeta { !$0.isEmpty } }
+
+    // MARK: continuing
+
+    /// First frame number of each continuation (see beginPart), sorted. Bad entries are skipped.
+    func partStarts() -> [Int] {
+        let parts = (meta("parts") as? [Any]) ?? []
+        let starts = parts.compactMap { ($0 as? [String: Any]).flatMap { FrameEdit.whole($0["from_frame"]) } }
+        return Set(starts.filter { $0 > 1 }).sorted()
+    }
+
+    /// Time actually spent recording: each part's own first-to-last span, added up, so the gap
+    /// between a stop (or the app being closed) and carrying on isn't counted.
+    func recordedSeconds() -> Double {
+        let starts = partStarts()
+        var spans: [Int: (Double, Double)] = [:]
+        for (i, t) in timestamps() {
+            let k = starts.filter { $0 <= i }.count
+            let (lo, hi) = spans[k] ?? (t, t)
+            spans[k] = (min(lo, t), max(hi, t))
+        }
+        return spans.values.reduce(0) { $0 + ($1.1 - $1.0) }
+    }
+
+    /// Mark this session as recording again, for carrying on into it. Port of the desktop begin_part.
+    ///
+    /// Written on top of session.json as it is on disk: "ended" goes back to null, a
+    /// {"resumed", "from_frame"} entry is added to "parts", and a trim end is cleared (start and cuts
+    /// stay) because it would leave every new frame out of the video. "started" is untouched.
+    /// Returns the first new frame number and whether a trim end was cleared. Frames are never touched.
+    func beginPart(now: Double = Date().timeIntervalSince1970) throws -> (first: Int, clearedEnd: Bool) {
+        let disk = Self.readMeta(url)
+        let first = nextIndex()
+        var parts: [Any] = ((disk["parts"] as? [Any]) ?? []).filter { $0 is [String: Any] }
+        parts.append(["resumed": (now * 1000).rounded() / 1000, "from_frame": first] as [String: Any])
+        var keys: [String: Any?] = ["ended": nil, "parts": parts]
+        var cleared = false
+        if var edit = disk["edit"] as? [String: Any], FrameEdit.normalise(edit).end != nil {
+            edit["end"] = NSNull()
+            keys["edit"] = edit
+            cleared = true
+        }
+        try updateMeta(keys)
+        return (first, cleared)
     }
 
     func videos() -> [URL] {
@@ -199,6 +288,19 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
 
     func delete() throws {
         try FileManager.default.removeItem(at: url)
+    }
+
+    /// Whether removing a session can be undone here. The Mac has a Trash; iOS gives apps none.
+    static var canTrash: Bool { Platform.isMac }
+
+    /// Move the whole folder to the Trash, where it can be put back. Throws, and leaves the folder
+    /// exactly where it is, when the Trash won't take it. macOS only.
+    func trash() throws {
+        #if os(macOS)
+        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        #else
+        throw CocoaError(.featureUnsupported)
+        #endif
     }
 }
 

@@ -193,7 +193,7 @@ struct RecordView: View {
     /// The settings worth changing without opening the sheet, as buttons over the picture.
     private var quickControls: some View {
         HStack(spacing: 8) {
-            QuickButton(text: Self.intervalLabel(settings.prefs.interval), label: "Shot interval") { cycleInterval() }
+            QuickButton(text: Self.intervalLabel(recorder.isRecording ? recorder.interval : settings.prefs.interval), label: "Shot interval") { cycleInterval() }
                 .disabled(recorder.isRecording)
                 .opacity(recorder.isRecording ? 0.45 : 1)
             QuickButton(icon: "timer", on: settings.prefs.overlay.timer, label: "Stopwatch overlay") {
