@@ -19,8 +19,12 @@ Rewnd: Timelapse Camera
 ## Subtitle (30 max)
 
 ```
-Free time lapse video maker
+Time lapse video maker
 ```
+
+Changed from "Free time lapse video maker" on 15 December 2026. App Review rejected Mac 1.0 on
+9 December under guideline 2.3.7, because a subtitle may not mention price. The subtitle is one
+field shared by every platform, so this applies to iPhone and iPad too, from the next approved version.
 
 ## Promotional text (170 max; can be changed any time without a new review)
 
@@ -122,8 +126,9 @@ are left out, because Apple counts those anyway. Version 1.0 used:
 
 ## What's New
 
-1.1.0, iPhone, iPad and Mac. **Draft: not entered in App Store Connect yet, and 1.1.0 has not been
-submitted.**
+1.1.0 (build 3), iPhone and iPad. Entered in App Store Connect and submitted for review on
+15 December 2026. The Mac has no What's New: 1.1.0 is its first release, resubmitted the same day
+in place of the rejected 1.0.
 
 ```
 Six things that make a long recording safer and the video tidier.
@@ -136,14 +141,20 @@ Six things that make a long recording safer and the video tidier.
 • On iPhone, a paused recording shows on the Lock Screen and in the Dynamic Island. Tap it to go back and carry on.
 ```
 
-Draft description changes for 1.1.0, the same on iPhone, iPad and Mac. Under RECORD, add:
+Description changes entered for 1.1.0, the same on iPhone, iPad and Mac. Under RECORD:
 
 ```
 • Stopped by mistake, or the app was closed? Continue the same session where it left off
 • A recording bar stays in sight while you browse your library
 ```
 
-Under EXPORT, add:
+iPhone and iPad only, after "Front and back cameras":
+
+```
+• Double-tap the picture to flip the camera
+```
+
+Under EXPORT:
 
 ```
 • Trim the start and end, and cut out stretches in the middle. Nothing is deleted
