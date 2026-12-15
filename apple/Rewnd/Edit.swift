@@ -155,4 +155,58 @@ struct FrameEdit: Equatable, Sendable {
         if e.cuts.indices.contains(i) { e.cuts.remove(at: i) }
         return e
     }
+
+    /// Replace every cut, as the typed field does. The trim is kept.
+    func withCuts(_ cuts: [ClosedRange<Int>]) -> FrameEdit {
+        var e = normalised
+        e.cuts = cuts
+        return e.normalised
+    }
+
+    // MARK: the typed "remove shots" field (Mac)
+
+    struct RangeError: LocalizedError, Equatable {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Cuts from text like "120-180, 400, 950-". Port of parse_ranges in rewnd/edit.py.
+    ///
+    /// "950-" runs to the last frame and "-50" from the first. Numbers can be split by commas,
+    /// semicolons or spaces; "–", "—", ".." and "to" work as dashes. Ranges may be written backwards.
+    static func parseRanges(_ text: String, last: Int? = nil) throws -> [ClosedRange<Int>] {
+        let flat = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            .replacingOccurrences(of: #"\s*(?:-|–|—|\.\.|\bto\b)\s*"#, with: "-", options: .regularExpression)
+        let digits = Set("0123456789")
+        var cuts: [ClosedRange<Int>] = []
+        for tok in flat.split(whereSeparator: { $0 == "," || $0 == ";" || $0.isWhitespace }).map(String.init) {
+            let parts = tok.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+            let unreadable = RangeError(message: "Can't read “\(tok)”. Try 120-180, 400")
+            guard parts.count <= 2, parts.allSatisfy({ $0.allSatisfy(digits.contains) }),
+                  parts.contains(where: { !$0.isEmpty }) else { throw unreadable }
+            let ranged = parts.count == 2
+            func number(_ s: String) throws -> Int {
+                guard let n = Int(s) else { throw unreadable }   // too long to be a frame number
+                return n
+            }
+            var a = parts[0].isEmpty ? 1 : try number(parts[0])
+            var b = a
+            if ranged {
+                if !parts[1].isEmpty { b = try number(parts[1]) }
+                else if let last { b = last }
+                else { throw RangeError(message: "“\(tok)” needs an end shot") }
+            }
+            if a > b { swap(&a, &b) }
+            if a < 1 { throw RangeError(message: "Shots start at 1") }
+            if let last, b > last { throw RangeError(message: "There's no shot \(b). The last is \(last)") }
+            cuts.append(a...b)
+        }
+        return merge(cuts)
+    }
+
+    /// The field's form of a list of cuts: 120…180, 400…400 -> "120-180, 400".
+    static func formatRanges(_ cuts: [ClosedRange<Int>]) -> String {
+        merge(cuts).map { $0.count == 1 ? "\($0.lowerBound)" : "\($0.lowerBound)-\($0.upperBound)" }
+            .joined(separator: ", ")
+    }
 }

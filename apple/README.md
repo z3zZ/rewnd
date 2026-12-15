@@ -18,10 +18,10 @@ These are the features the desktop app got in 1.5. The session files they write 
 
 - **Continue a session:** *Continue recording* in a session's menu carries on into the same folder, numbered on from its last shot, at that session's own interval. If the app was closed or crashed mid-recording, the next launch offers to continue the session (within 12 hours) or leave it. It never continues by itself. On iPhone it says so when the camera is turned differently from the earlier part.
 - **Recording bar:** while recording, every page but Record shows the elapsed time, the shots taken, a countdown to the next shot, *Back to live view* and *Stop*. On iPhone it's a pill. It says when the camera has dropped. On iPhone and iPad a line appears when the app comes back after shots were skipped in the background.
-- **Trim and cut at export:** a strip under the scrubber shows kept and removed stretches, with a handle to drag at each end. *Start here*, *End here*, *Cut from here* then *Cut to here*, and *Restore all frames*. On the Mac: `I`, `O`, `X` and the arrow keys. Nothing is deleted; the choice is saved as `edit` in `session.json`, and a session trimmed on the desktop app exports the same way here.
-- **Merge sessions:** pick two or more sessions in the library to copy into one new session, ordered by capture time. A review screen shows the order, the space needed and anything worth knowing first (different frame sizes or intervals, overlaps, gaps). Afterwards, keeping the originals is the default. On the Mac the other choice moves them to the Trash; on iPhone and iPad it deletes them, and says that can't be undone.
+- **Trim and cut at export:** a strip under the scrubber shows kept and removed stretches, with a handle to drag at each end. *Start here*, *End here*, *Cut from here* then *Cut to here*, and *Restore all shots*. On the Mac: `I`, `O`, `X` and the arrow keys, and a field to type the shots to remove (`120-180, 400, 950-`). Nothing is deleted; the choice is saved as `edit` in `session.json`, and a session trimmed on the desktop app exports the same way here.
+- **Merge sessions:** pick two or more sessions in the library to copy into one new session, ordered by capture time. A review screen shows the order, the space needed and anything worth knowing first (different picture sizes or intervals, overlaps, gaps). Afterwards, keeping the originals is the default. On the Mac the other choice moves them to the Trash; on iPhone and iPad it deletes them, and says that can't be undone.
 
-Not ported from the desktop export dialog: typing frame numbers to cut.
+Typing shot numbers is Mac only; the iPhone and iPad use the strip and buttons.
 
 ## What's in v1
 
@@ -30,7 +30,7 @@ Not ported from the desktop export dialog: typing frame numbers to cut.
 - **iPhone:** the picture and controls turn with the phone (with a lock button to hold them), the front camera is mirrored, pinch zooms the camera, and buttons over the picture change the shot interval and the stopwatch overlay.
 - **Overlays:** stopwatch, time of day, caption and the rewnd tag, each with a position, plus size and colours.
 - **Export:** H.264 MP4, fit to length or every frame, 24/30/60 fps, hold the last frame, three quality levels, up to 4K. The preview can be scrubbed and matches the output. Export runs automatically when you stop (this can be turned off). Videos are named after their shape and length, such as `rewnd_9x16_30s.mp4`; exporting again with the same settings saves `rewnd_9x16_30s_2.mp4`, then `_3`, so an earlier video is never replaced.
-- **Library:** every session with a thumbnail, re-export, play, share, rename, delete, Show in Finder (Mac) and Save to Photos (iOS).
+- **Library:** every session with a thumbnail, re-export, play, share, rename, delete (to the Trash on the Mac), Show in Finder (Mac) and Save to Photos (iOS).
 - **Update notice:** checks the App Store listing at launch and links to it when a newer version is out. App Store builds aren't allowed to point to downloads anywhere else. Until the app is live the check finds nothing and stays quiet.
 
 Not ported yet: scheduled exposure, HDR bracketing, smooth motion and deflicker.

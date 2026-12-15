@@ -11,6 +11,7 @@ struct LibraryView: View {
     @State private var renaming: Session?
     @State private var renameText = ""
     @State private var deleting: Session?
+    @State private var deleteFailed: String?      // title of a session that wouldn't go
     @State private var playing: IdentifiedURL?
     @State private var selecting = false          // picking sessions to merge
     @State private var picked: [URL] = []
@@ -77,14 +78,23 @@ struct LibraryView: View {
                 store.reload()
             }
         }
-        .confirmationDialog("Delete this session?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+        .confirmationDialog(Session.canTrash ? "Move this session to the Trash?" : "Delete this session?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible) {
-            Button("Delete frames and videos", role: .destructive) {
-                if let s = deleting { store.delete(s) }
+            Button(Session.canTrash ? "Move to Trash" : "Delete frames and videos", role: .destructive) {
+                if let s = deleting, !store.delete(s) { deleteFailed = s.title }
                 deleting = nil
             }
         } message: {
-            Text("This removes the raw frames and every video exported from them. It can't be undone.")
+            Text(Session.canTrash
+                 ? "The raw frames and every video exported from them go to the Trash. You can put them back from there."
+                 : "This removes the raw frames and every video exported from them. It can't be undone.")
+        }
+        .alert("Couldn't remove it", isPresented: Binding(get: { deleteFailed != nil }, set: { if !$0 { deleteFailed = nil } })) {
+            Button("OK", role: .cancel) { deleteFailed = nil }
+        } message: {
+            Text(Session.canTrash ? "“\(deleteFailed ?? "")” couldn't be moved to the Trash, so it's still in your library."
+                                  : "“\(deleteFailed ?? "")” couldn't be deleted, so it's still in your library.")
         }
     }
 }

@@ -23,6 +23,9 @@ struct ExportView: View {
     @State private var recorded: Double = 0
     @State private var previewRemoved = false
     @FocusState private var previewFocused: Bool
+    @State private var cutText = ""               // the typed "remove shots" field (Mac)
+    @State private var cutError: String?
+    @FocusState private var cutFieldFocused: Bool
     @State private var preview: CGImage?
     @State private var renderGen = 0
     @State private var playing: IdentifiedURL?
@@ -86,6 +89,8 @@ struct ExportView: View {
         }
         .onChange(of: edit) {
             mask = edit.keptMask(numbers)
+            cutText = FrameEdit.formatRanges(edit.cuts)
+            cutError = nil
             renderPreview()
         }
         .onChange(of: pos) { renderPreview() }
@@ -327,12 +332,34 @@ struct ExportView: View {
                     edit = edit.withoutCut(i)
                 }
             }
+            #if os(macOS)
+            TextField("Remove shots: 120-180, 400", text: $cutText).textFieldStyle(.roundedBorder)
+                .focused($cutFieldFocused)
+                .onSubmit(applyTyped)
+                .onChange(of: cutFieldFocused) { if !cutFieldFocused { applyTyped() } }
+                .help("Type the shots to leave out, then press Return. 950- runs to the end.")
+            if let cutError {
+                Text(cutError).font(Theme.sans(12)).foregroundStyle(Theme.accent)
+            }
+            #endif
             if !edit.isEmpty {
-                Button("Restore all frames") { edit = FrameEdit(); cutFrom = nil }.buttonStyle(SecondaryButtonStyle())
+                Button("Restore all shots") { edit = FrameEdit(); cutFrom = nil }.buttonStyle(SecondaryButtonStyle())
             }
             Text(Platform.isMac ? "Nothing is deleted. Keys: I start, O end, X cut, ← → step."
                                 : "Nothing is deleted. Removed shots stay in the session.")
                 .font(Theme.sans(12)).foregroundStyle(Theme.muted)
+        }
+    }
+
+    /// The typed field replaces the whole list of cuts. Text it can't read changes nothing.
+    private func applyTyped() {
+        do {
+            let cuts = try FrameEdit.parseRanges(cutText, last: numbers.compactMap { $0 }.max())
+            cutError = nil
+            edit = edit.withCuts(cuts)
+            cutText = FrameEdit.formatRanges(edit.cuts)
+        } catch {
+            cutError = error.localizedDescription
         }
     }
 

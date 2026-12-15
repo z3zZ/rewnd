@@ -6,7 +6,7 @@ enum MergeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .tooFew: return "Pick at least two sessions that have frames to merge."
+        case .tooFew: return "Pick at least two sessions that have shots to merge."
         case let .notEnoughSpace(need, free):
             return "There isn't enough free space. This merge needs \(Fmt.bytes(need)) and there's \(Fmt.bytes(free))."
         case .cancelled: return "The merge was cancelled."
@@ -237,7 +237,7 @@ enum Merge {
         for r in rows { if let s = r.frameSize, !sizes.contains(s) { sizes.append(s) } }
         if sizes.count > 1 {
             let list = sizes.map { "\(Int($0.width))×\(Int($0.height))" }.joined(separator: ", ")
-            warnings.append("The sessions have different frame sizes (\(list)). The video will scale them to match.")
+            warnings.append("The sessions have different picture sizes (\(list)). The video will scale them to match.")
         }
         var intervals: [Double] = []
         for r in rows { if let i = r.interval, !intervals.contains(i) { intervals.append(i) } }
@@ -246,7 +246,7 @@ enum Merge {
                             + "so the parts will play at different speeds.")
         }
         if interleaved {
-            warnings.append("Some sessions overlap in time, so their frames will be interleaved by capture time."
+            warnings.append("Some sessions overlap in time, so their shots will be interleaved by capture time."
                             + (rows.contains { $0.hasEdit } ? " Their trims and cuts can't be carried over." : ""))
         } else {
             for (a, b) in zip(full, full.dropFirst()) {
@@ -256,7 +256,7 @@ enum Merge {
                 }
             }
         }
-        for src in empty { warnings.append("“\(src.title)” has no frames, so it's skipped.") }
+        for src in empty { warnings.append("“\(src.title)” has no shots, so it's skipped.") }
         if let free, free < need {
             warnings.append("There isn't enough free space. This needs \(Fmt.bytes(need)) and there's \(Fmt.bytes(free)).")
         }
@@ -438,7 +438,7 @@ enum Merge {
 
             // Check everything before it becomes a session.
             let onDisk = try fm.contentsOfDirectory(atPath: framesDir.path).count
-            if onDisk != total { throw MergeError.failed("The copy has \(onDisk) frames instead of \(total).") }
+            if onDisk != total { throw MergeError.failed("The copy has \(onDisk) shots instead of \(total).") }
             for e in expected {
                 let got = fileSize(e.dst)
                 if got == nil || got != e.size || got != fileSize(e.src) {
@@ -447,7 +447,7 @@ enum Merge {
             }
             let written = String(decoding: try Data(contentsOf: logURL), as: UTF8.self)
                 .split(whereSeparator: \.isNewline).filter { !$0.allSatisfy(\.isWhitespace) }.count
-            if written != total { throw MergeError.failed("The frame log didn't write completely.") }
+            if written != total { throw MergeError.failed("The shot log didn't write completely.") }
             if Session.readMeta(tmp)["merged_from"] == nil { throw MergeError.failed("session.json didn't write completely.") }
             try checkCancel()
 
@@ -500,7 +500,7 @@ enum Merge {
         for s in sessions {
             guard let count = counts[s.url.lastPathComponent] else { keep.append((s, "it wasn't part of the merge")); continue }
             if isLive?(s) == true { keep.append((s, "it's recording right now")) }
-            else if s.frames().count != count { keep.append((s, "it has new frames since the merge")) }
+            else if s.frames().count != count { keep.append((s, "it has new shots since the merge")) }
             else { ok.append(s) }
         }
         return (ok, keep)
