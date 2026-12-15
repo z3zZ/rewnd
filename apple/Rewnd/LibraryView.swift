@@ -5,7 +5,9 @@ struct LibraryView: View {
     @EnvironmentObject private var store: SessionStore
     @EnvironmentObject private var recorder: Recorder
     var onExport: (Session) -> Void
+    var onContinue: (Session) -> Void
 
+    @EnvironmentObject private var camera: CameraController
     @State private var renaming: Session?
     @State private var renameText = ""
     @State private var deleting: Session?
@@ -29,7 +31,9 @@ struct LibraryView: View {
                         ForEach(store.sessions) { s in
                             SessionCard(session: s,
                                         isLive: recorder.session == s,
+                                        canContinue: canContinue,
                                         onExport: { onExport(s) },
+                                        onContinue: { onContinue(s) },
                                         onPlay: { playing = IdentifiedURL(url: $0) },
                                         onRename: { renameText = s.title; renaming = s },
                                         onDelete: { deleting = s })
@@ -40,6 +44,8 @@ struct LibraryView: View {
             }
         }
         .onAppear { store.reload() }
+        // The live session's shot count and its badge follow the recording as it starts and stops.
+        .onChange(of: recorder.isRecording) { store.reload() }
         .sheet(item: $playing) { PlayerSheet(url: $0.url) }
         .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
@@ -62,10 +68,19 @@ struct LibraryView: View {
     }
 }
 
+extension LibraryView {
+    /// Carrying on needs a free recorder and a camera to open.
+    var canContinue: Bool {
+        !recorder.isRecording && camera.status != .noCamera && camera.status != .denied
+    }
+}
+
 struct SessionCard: View {
     let session: Session
     var isLive = false
+    var canContinue = true
     var onExport: () -> Void
+    var onContinue: () -> Void = {}
     var onPlay: (URL) -> Void
     var onRename: () -> Void
     var onDelete: () -> Void
@@ -119,7 +134,11 @@ struct SessionCard: View {
                         #if os(macOS)
                         Button { Platform.reveal(session.url) } label: { Label("Show in Finder", systemImage: "folder") }
                         #endif
+                        Button(action: onContinue) { Label("Continue recording", systemImage: "record.circle") }
+                            .disabled(isLive || !canContinue)
+                        // Not while it records: the recorder's copy of session.json is the live one.
                         Button(action: onRename) { Label("Rename", systemImage: "pencil") }
+                            .disabled(isLive)
                         Divider()
                         Button(role: .destructive, action: onDelete) { Label("Delete", systemImage: "trash") }
                             .disabled(isLive)
@@ -138,7 +157,7 @@ struct SessionCard: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-        .task(id: session.url) { await load() }
+        .task(id: "\(session.url.path) \(isLive)") { await load() }
     }
 
     private func load() async {
@@ -154,7 +173,7 @@ struct SessionCard: View {
                                               overlay: nil, elapsed: 0, wall: nil, maxShortSide: 360)
                     ?? small
             }
-            return (image, Info(frames: frames.count, duration: s.duration(), videos: s.videos(), bytes: s.sizeBytes()))
+            return (image, Info(frames: frames.count, duration: s.recordedSeconds(), videos: s.videos(), bytes: s.sizeBytes()))
         }.value
         thumb = result.0
         info = result.1
