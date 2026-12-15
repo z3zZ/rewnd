@@ -10,6 +10,9 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<!-- iOS: a Lock Screen and Dynamic Island note while a recording is going -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<!-- One window: there is one camera and one recording, so a second iPad window can't work. -->
 	<key>UIApplicationSceneManifest</key>
 	<dict>
