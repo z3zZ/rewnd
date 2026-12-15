@@ -105,6 +105,9 @@ struct ContentView: View {
         .navigationTitle(recorder.isRecording ? "rewnd · recording" : "rewnd")
         #endif
         .onChange(of: camera.status) { cameraChanged() }
+        // Leaving the record page calls off a continue that was still waiting for the camera, so it
+        // can't start by itself the next time the page is opened.
+        .onChange(of: page) { if page != .record { pendingContinue = nil } }
         .onChange(of: scenePhase) { phaseChanged() }
         .task(id: notice) {
             guard notice != nil else { return }

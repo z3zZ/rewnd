@@ -31,12 +31,14 @@
 			</array>
 		</dict>
 		<dict>
-			<!-- Free disk space: shown on the record screen (Platform.freeSpace in Support.swift). -->
+			<!-- Free disk space: shown on the record screen and the merge review (85F4.1), and checked
+			     before a merge copies frames, so it never starts a copy that can't fit (E174.1). -->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>85F4.1</string>
+				<string>E174.1</string>
 			</array>
 		</dict>
 	</array>
