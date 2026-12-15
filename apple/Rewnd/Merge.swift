@@ -317,6 +317,9 @@ enum Merge {
         return url
     }
 
+    /// A time for session.json that is written as 1797116185.751, not 1797116185.7509999.
+    private static func tidy(_ t: Double) -> NSNumber { NSDecimalNumber(string: "\(t)") }
+
     private static func meta(_ sources: [Source], interleaved: Bool, offsets: [Int], title: String?) -> [String: Any] {
         let first = sources[0]
         var meta = first.meta
@@ -339,14 +342,14 @@ enum Merge {
         if !interleaved {
             var parts: [(from: Int, resumed: Any)] = []
             for (si, (src, off)) in zip(sources, offsets).enumerated() {
-                if si > 0 { parts.append((off + 1, src.first ?? src.key[0])) }
+                if si > 0 { parts.append((off + 1, tidy(src.first ?? src.key[0]))) }
                 // a source that was itself resumed (or merged) keeps its own joins, renumbered
                 for p in (src.meta["parts"] as? [Any]) ?? [] {
                     guard let p = p as? [String: Any] else { continue }
                     let raw = p["from_frame"]
                     guard let num = FrameEdit.whole(raw) ?? (raw as? String).flatMap({ Int($0) }) else { continue }
                     if let pos = src.numbers.firstIndex(where: { $0 >= num }), pos > 0 {
-                        parts.append((off + pos + 1, p["resumed"] ?? NSNull()))
+                        parts.append((off + pos + 1, number(p["resumed"]).map { tidy(double($0)) } ?? NSNull()))
                     }
                 }
             }

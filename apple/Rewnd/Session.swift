@@ -8,15 +8,21 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
     private let lock = NSLock()
     private var _meta: [String: Any]
 
+    /// The folder's real path. Two URLs for one folder can differ (a trailing slash, /var against
+    /// /private/var), and the library has to know its copy of the session being recorded from the
+    /// recorder's, or it would offer to delete or merge it.
+    private let key: String
+
     var id: URL { url }
 
     init(url: URL, meta: [String: Any]) {
         self.url = url
+        self.key = url.resolvingSymlinksInPath().standardizedFileURL.path
         self._meta = meta
     }
 
-    static func == (a: Session, b: Session) -> Bool { a.url == b.url }
-    func hash(into h: inout Hasher) { h.combine(url) }
+    static func == (a: Session, b: Session) -> Bool { a.key == b.key }
+    func hash(into h: inout Hasher) { h.combine(key) }
 
     // MARK: creation
 
@@ -254,7 +260,9 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
         let disk = Self.readMeta(url)
         let first = nextIndex()
         var parts: [Any] = ((disk["parts"] as? [Any]) ?? []).filter { $0 is [String: Any] }
-        parts.append(["resumed": (now * 1000).rounded() / 1000, "from_frame": first] as [String: Any])
+        // A decimal, so the file says 1797116185.751 like the desktop app's, not …750999.
+        let resumed = NSDecimalNumber(string: String(format: "%.3f", now))
+        parts.append(["resumed": resumed, "from_frame": first] as [String: Any])
         var keys: [String: Any?] = ["ended": nil, "parts": parts]
         var cleared = false
         if var edit = disk["edit"] as? [String: Any], FrameEdit.normalise(edit).end != nil {
@@ -314,6 +322,9 @@ final class SessionStore: ObservableObject {
         root = Self.defaultRoot()
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         reload()
+        // A merge the app was killed in the middle of leaves a hidden half copy. Clear day-old ones.
+        let root = self.root
+        Task.detached(priority: .utility) { _ = Merge.cleanupStale(root: root) }
     }
 
     /// macOS: ~/Movies/rewnd (the sandbox's Movies entitlement covers it).
