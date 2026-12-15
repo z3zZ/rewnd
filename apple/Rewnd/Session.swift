@@ -88,6 +88,9 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
     /// the desktop update_meta. The recorder holds one Session for a folder while the library and
     /// export screens hold others, so a whole-object save from any of them would undo the rest.
     func updateMeta(_ keys: [String: Any?]) throws {
+        // One read-change-write at a time across every Session object: the exporter saves from a
+        // background task while a screen may be saving a name or a trim for the same folder.
+        Self.writeLock.lock(); defer { Self.writeLock.unlock() }
         let clean = keys.mapValues { $0 ?? NSNull() }
         var merged = Self.readMeta(url)
         if merged.isEmpty { merged = withMeta { $0 } }
@@ -95,6 +98,8 @@ final class Session: Identifiable, Hashable, @unchecked Sendable {
         try Self.write(merged, to: url)
         withMeta { $0.merge(merged) { _, new in new } }
     }
+
+    private static let writeLock = NSLock()
 
     /// Pick up what other Session objects for this folder have saved since this one was read.
     func refresh() {
