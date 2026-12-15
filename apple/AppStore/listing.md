@@ -122,6 +122,37 @@ are left out, because Apple counts those anyway. Version 1.0 used:
 
 ## What's New
 
+1.1.0, iPhone, iPad and Mac. **Draft: not entered in App Store Connect yet, and 1.1.0 has not been
+submitted.**
+
+```
+Four things that make a long recording safer and the video tidier.
+
+• Continue a session. If you stopped by mistake, or the app was closed mid-recording, carry on into the same session instead of ending up with two halves. rewnd offers this when you open it again.
+• Trim and cut before you export. Drag the ends in, or cut out a stretch in the middle. Nothing is deleted, so you can change your mind later.
+• Merge sessions. Join two or more sessions into one new session. The originals are copied, and you choose afterwards whether to keep them.
+• See your recording from anywhere. A bar shows the time, the shots taken and when the next one is due while you look through your library, with a button to stop.
+```
+
+Draft description changes for 1.1.0, the same on iPhone, iPad and Mac. Under RECORD, add:
+
+```
+• Stopped by mistake, or the app was closed? Continue the same session where it left off
+• A recording bar stays in sight while you browse your library
+```
+
+Under EXPORT, add:
+
+```
+• Trim the start and end, and cut out stretches in the middle. Nothing is deleted
+```
+
+Under YOUR LIBRARY, replace the first bullet with:
+
+```
+• Every session with a thumbnail: play, share, rename, continue, merge or delete
+```
+
 1.0.1, iPhone and iPad:
 
 ```
