@@ -4,6 +4,17 @@ import XCTest
 /// Port of tests/test_continue.py: the session side of carrying on, and the two places the
 /// recorder decides whether a folder survives. The camera itself can't run in a test.
 final class ContinueTests: SessionTestCase {
+    func testDoubleTapFlipsToTheWideCameraFacingTheOtherWay() {
+        let cams: [(id: String, front: Bool?, wide: Bool)] = [
+            ("ultra", false, false), ("back", false, true), ("selfie", true, true), ("webcam", nil, false)]
+        XCTAssertEqual(CameraController.flipTarget(from: "back", among: cams), "selfie")
+        XCTAssertEqual(CameraController.flipTarget(from: "selfie", among: cams), "back")
+        XCTAssertEqual(CameraController.flipTarget(from: "ultra", among: cams), "selfie")
+        XCTAssertNil(CameraController.flipTarget(from: "webcam", among: cams), "a webcam faces neither way")
+        XCTAssertNil(CameraController.flipTarget(from: "gone", among: cams))
+        XCTAssertNil(CameraController.flipTarget(from: "back", among: [("back", false, true)]), "nothing to flip to")
+    }
+
     func testRecordedSecondsLeavesOutTheGap() throws {
         let s = try makeSession("a", frames: 6, t0: 1000, interval: 10)            // 50 s
         XCTAssertEqual(s.recordedSeconds(), 50, accuracy: 0.001)
