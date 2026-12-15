@@ -7,12 +7,13 @@ import SwiftUI
 import Photos
 #endif
 
-enum ExportError: LocalizedError {
-    case noFrames, unreadableFrame, writer(String), cancelled
+enum ExportError: LocalizedError, Equatable {
+    case noFrames, allRemoved, unreadableFrame, writer(String), cancelled
 
     var errorDescription: String? {
         switch self {
         case .noFrames: return "This session has no frames to export."
+        case .allRemoved: return "Every shot is trimmed or cut out. Restore some to export."
         case .unreadableFrame: return "The first frame of this session couldn't be read."
         case .writer(let m): return "The video couldn't be written: \(m)"
         case .cancelled: return "Export cancelled."
@@ -58,8 +59,14 @@ enum Exporter {
     static func export(session: Session, look: Look, export e: ExportSettings, overlay: Overlay?,
                        progress: @escaping @Sendable (Double) -> Void,
                        isCancelled: @escaping @Sendable () -> Bool) throws -> URL {
-        let frames = session.frames()
-        guard !frames.isEmpty else { throw ExportError.noFrames }
+        // The trim and cuts as session.json has them now, whichever screen (or app) saved them.
+        session.refresh()
+        let all = session.frames()
+        guard !all.isEmpty else { throw ExportError.noFrames }
+        // Only the kept frames exist as far as the video goes: fit-to-length spreads over them and
+        // the stopwatch counts from the first of them, jumping forward across a cut.
+        let frames = session.keptFrames(all)
+        guard !frames.isEmpty else { throw ExportError.allRemoved }
         let stamps = session.timestamps()
         func time(_ url: URL) -> Double? { Session.frameIndex(url.lastPathComponent).flatMap { stamps[$0] } }
         let t0 = frames.lazy.compactMap(time).first ?? session.started
