@@ -205,6 +205,8 @@ enum Platform {
         return values?.volumeAvailableCapacityForImportantUsage
     }
 
+    static let isUnderTest = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
@@ -219,6 +221,15 @@ func loadThumbnail(_ url: URL, maxPixel: Int = 640) -> CGImage? {
         kCGImageSourceThumbnailMaxPixelSize: maxPixel,
     ]
     return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+}
+
+/// Pixel size of an image file from its header, without decoding it.
+func imageSize(_ url: URL) -> CGSize? {
+    guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+          let w = (props[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+          let h = (props[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, w > 0, h > 0 else { return nil }
+    return CGSize(width: w, height: h)
 }
 
 // MARK: - Lenient decoding

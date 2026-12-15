@@ -24,13 +24,18 @@ struct RewndApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(settings)
-                .environmentObject(store)
-                .environmentObject(camera)
-                .environmentObject(recorder)
-                .preferredColorScheme(.dark)
-                .tint(Theme.accent)
+            // The unit tests run inside the app. They get an empty window, so no camera is opened.
+            if Platform.isUnderTest {
+                Color.black
+            } else {
+                ContentView()
+                    .environmentObject(settings)
+                    .environmentObject(store)
+                    .environmentObject(camera)
+                    .environmentObject(recorder)
+                    .preferredColorScheme(.dark)
+                    .tint(Theme.accent)
+            }
         }
         #if os(macOS)
         .defaultSize(width: 1240, height: 800)

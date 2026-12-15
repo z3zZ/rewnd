@@ -20,6 +20,7 @@ final class Recorder: ObservableObject {
     private let io = DispatchQueue(label: "dev.rewnd.recorder.io", qos: .utility)
     private var timer: Timer?
     private var nextIndex = 1
+    private var resumed = false   // this run carries on an earlier session rather than starting one
 
     init(camera: CameraController, settings: AppSettings, store: SessionStore) {
         self.camera = camera
@@ -50,8 +51,63 @@ final class Recorder: ObservableObject {
             warning = "Couldn't create the session folder: \(error.localizedDescription)"
             return
         }
-        interval = max(0.5, prefs.interval)
+        resumed = false
         frameCount = 0
+        begin(interval: prefs.interval)
+    }
+
+    enum ContinueError: LocalizedError {
+        case alreadyRecording, noCamera, gone, cantWrite(String)
+        var errorDescription: String? {
+            switch self {
+            case .alreadyRecording: return "Stop this recording first, then carry on the other one."
+            case .noCamera: return "No camera yet. Wait for the picture to show up, then try again."
+            case .gone: return "That session's folder isn't there any more."
+            case .cantWrite(let m): return "Couldn't write to the session folder: \(m)"
+            }
+        }
+    }
+
+    /// Carry on recording into an earlier session: same folder, frames numbered on from its last
+    /// one, at its own interval so both parts play at the same speed. The saved interval preference
+    /// isn't changed. Returns short notes worth showing (a cleared trim end, a different shape).
+    @discardableResult
+    func `continue`(_ earlier: Session) throws -> [String] {
+        guard !isRecording else { throw ContinueError.alreadyRecording }
+        guard camera.status == .running else { throw ContinueError.noCamera }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: earlier.url.path, isDirectory: &isDir), isDir.boolValue else {
+            throw ContinueError.gone
+        }
+        let s = Session.open(earlier.url)   // fresh: the library's copy can be older than session.json
+        let existing = s.frames()
+        let first: Int, cleared: Bool
+        do { (first, cleared) = try s.beginPart() }
+        catch { throw ContinueError.cantWrite(error.localizedDescription) }
+
+        let own = (s.meta("interval") as? NSNumber)?.doubleValue ?? 0
+        let every = own > 0 ? own : settings.prefs.interval
+        var notes = ["Back into \(s.title). New shots start at \(first), one every \(Fmt.short(max(0.5, every)))."]
+        if cleared { notes.append("Its trim end is cleared so the new shots make it into the video. Cuts are kept.") }
+        if let last = existing.last, let was = imageSize(last), camera.frameSize != .zero, was != camera.frameSize {
+            let now = camera.frameSize
+            // Same picture turned on its side: the phone is held differently from the earlier part.
+            notes.append(was.width == now.height && was.height == now.width
+                ? "The camera is turned differently from the earlier part, so the two parts will be different shapes."
+                : "The camera size has changed since, so the video will scale the two parts to match.")
+        }
+
+        session = s
+        nextIndex = first
+        resumed = true
+        frameCount = existing.count
+        begin(interval: every)
+        return notes
+    }
+
+    private func begin(interval every: Double) {
+        let prefs = settings.prefs
+        interval = max(0.5, every)
         startedAt = Date()
         lastShotAt = nil
         warning = nil
@@ -78,21 +134,47 @@ final class Recorder: ObservableObject {
         keepAwake.end()
         camera.lockOrientation(false)
         let finished = session
-        let captured = frameCount
-        if let s = finished {
-            s.setMeta("ended", Date().timeIntervalSince1970)
-            try? s.saveMeta()
-        }
+        let wasResumed = resumed
+        resumed = false
+        // Only "ended" changes, on top of session.json as it is on disk: a rename or a trim saved
+        // by another screen while this was recording stays, and so does a continued session's look.
+        try? finished?.updateMeta(["ended": Date().timeIntervalSince1970])
         session = nil
         // Let the last JPEG finish writing before the library (or the exporter) reads the folder.
         io.sync {}
-        guard let s = finished, captured > 0 else {
-            if let s = finished { try? s.delete() }
-            store.reload()
-            return nil
-        }
+        let kept = finished.flatMap { Self.keepOrDiscard($0, createdByThisRun: !wasResumed) }
         store.reload()
-        return s
+        return kept
+    }
+
+    /// The session if it has anything in it. A session with no frames at all is removed, but only
+    /// when this run created its folder: one carried on into is never deleted here, whatever a
+    /// listing of it says, because it can hold hours of earlier shots.
+    nonisolated static func keepOrDiscard(_ s: Session, createdByThisRun: Bool) -> Session? {
+        if !s.frames().isEmpty { return s }
+        if createdByThisRun { try? s.delete() }
+        return nil
+    }
+
+    nonisolated static let unfinishedHours = 12.0
+
+    /// After the app was closed or crashed mid-recording: the most recent session that never got
+    /// its "ended", has frames, and whose last shot is under 12 hours old. Reads only.
+    nonisolated static func findUnfinished(in root: URL, now: Double = Date().timeIntervalSince1970) -> Session? {
+        let cutoff = now - unfinishedHours * 3600
+        var best: (Session, Double)?
+        for s in SessionStore.scan(root) where s.hasMeta && !s.hasEnded {
+            guard let t = s.lastShot(), t >= cutoff, !s.frames().isEmpty else { continue }
+            if best == nil || t > best!.1 { best = (s, t) }
+        }
+        return best?.0
+    }
+
+    /// "Leave it": mark the session finished, at its last shot, so it isn't offered again.
+    nonisolated static func leaveUnfinished(_ session: Session) {
+        let s = Session.open(session.url)
+        guard !s.hasEnded, FileManager.default.fileExists(atPath: s.url.path) else { return }
+        try? s.updateMeta(["ended": s.lastShot() ?? Date().timeIntervalSince1970])
     }
 
     private func tick() {
