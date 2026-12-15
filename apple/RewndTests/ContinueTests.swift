@@ -83,6 +83,19 @@ final class ContinueTests: SessionTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.url.path))
     }
 
+    /// The library tells the live session from the rest by comparing its copy with the recorder's.
+    func testTheSameFolderIsTheSameSessionHoweverItsURLWasBuilt() throws {
+        let made = try makeSession("live", frames: 1)
+        let asRecorderBuildsIt = Session.open(root.appendingPathComponent("live", isDirectory: true))
+        let asAPlainPath = Session.open(URL(fileURLWithPath: root.path + "/live"))
+        let scanned = try XCTUnwrap(SessionStore.scan(root).first)
+        for other in [asRecorderBuildsIt, asAPlainPath, scanned] {
+            XCTAssertEqual(made, other)
+            XCTAssertEqual(made.hashValue, other.hashValue)
+        }
+        XCTAssertNotEqual(made, try makeSession("other", frames: 1))
+    }
+
     func testFindUnfinishedPicksTheMostRecentRecentOne() throws {
         let now = 1_797_100_000.0
         try makeSession("finished", frames: 3, t0: now - 600, meta: ["ended": now - 500])

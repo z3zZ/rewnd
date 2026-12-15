@@ -118,7 +118,14 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 16).padding(.vertical, 9)
             .background(Capsule().fill(Theme.accent.opacity(configuration.isPressed ? 0.75 : 1)))
             .foregroundStyle(Color.white)
+            .modifier(DimWhenDisabled())
     }
+}
+
+/// A button that can't be pressed has to look it, most of all one that is waiting out a countdown.
+struct DimWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.4) }
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
@@ -129,6 +136,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(Capsule().fill(Theme.raised.opacity(configuration.isPressed ? 0.6 : 1)))
             .overlay(Capsule().stroke(Theme.line))
             .foregroundStyle(Theme.text)
+            .modifier(DimWhenDisabled())
     }
 }
 
