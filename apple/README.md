@@ -50,7 +50,7 @@ Not ported yet: scheduled exposure, HDR bracketing, smooth motion and deflicker.
 
 ## Shipping to the App Store
 
-1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for every upload) in the target's build settings.
+1. Bump `MARKETING_VERSION` (and `CURRENT_PROJECT_VERSION` for every upload) in the **project's** build settings. The app and the `RewndLive` extension both inherit them, and App Store Connect wants the two to match.
 2. Choose **Any Mac** or **Any iOS Device** as the destination, then go to **Product › Archive**.
 3. In the Organizer, **Distribute App › App Store Connect › Upload**. Do this once per platform: the Mac build and the iOS build go to the same `dev.rewnd.app` record.
 4. In App Store Connect, add screenshots, the privacy answers (no data collected) and the review notes, then submit.
