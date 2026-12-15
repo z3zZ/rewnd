@@ -120,6 +120,21 @@ final class CameraController: NSObject, ObservableObject, @unchecked Sendable {
         return AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified).devices
     }
 
+    /// The camera a double-tap flips to: the one facing the other way, the wide lens if there's a
+    /// choice. Nil when the current camera faces neither way (a webcam) or nothing faces the other.
+    static func flipTarget(from current: String, among cameras: [(id: String, front: Bool?, wide: Bool)]) -> String? {
+        guard let front = cameras.first(where: { $0.id == current })?.front else { return nil }
+        let others = cameras.filter { $0.front == !front }
+        return (others.first(where: \.wide) ?? others.first)?.id
+    }
+
+    static func flipTarget(from current: String) -> String? {
+        flipTarget(from: current, among: discover().map {
+            (id: $0.uniqueID, front: $0.position == .front ? true : $0.position == .back ? false : nil,
+             wide: $0.deviceType == .builtInWideAngleCamera)
+        })
+    }
+
     private func configure() {
         let devices = Self.discover()
         let infos = devices.map { CameraInfo(id: $0.uniqueID, name: $0.localizedName) }

@@ -126,12 +126,13 @@ are left out, because Apple counts those anyway. Version 1.0 used:
 submitted.**
 
 ```
-Five things that make a long recording safer and the video tidier.
+Six things that make a long recording safer and the video tidier.
 
 • Continue a session. If you stopped by mistake, or the app was closed mid-recording, carry on into the same session instead of ending up with two halves. rewnd offers this when you open it again.
 • Trim and cut before you export. Drag the ends in, or cut out a stretch in the middle. Nothing is deleted, so you can change your mind later.
 • Merge sessions. Join two or more sessions into one new session. The originals are copied, and you choose afterwards whether to keep them.
 • See your recording from anywhere. A bar shows the time, the shots taken and when the next one is due while you look through your library, with a button to stop.
+• Double-tap the picture to flip between the front and back cameras.
 • On iPhone, a paused recording shows on the Lock Screen and in the Dynamic Island. Tap it to go back and carry on.
 ```
 

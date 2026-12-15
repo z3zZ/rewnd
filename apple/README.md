@@ -28,7 +28,7 @@ Typing shot numbers is Mac only; the iPhone and iPad use the strip and buttons.
 
 - **Record:** camera picker (external webcams and Continuity Camera on Mac; back, front and ultra-wide on iPhone), shot interval, live preview rendered through the export pipeline, lock focus and exposure, exposure bias on iOS, keep-awake, auto-stop.
 - **Look:** mirror, upside down, brightness, contrast, saturation, warmth, and rotate on the Mac. The video always keeps the camera's own shape.
-- **iPhone:** the picture and controls turn with the phone (with a lock button to hold them), the front camera is mirrored, pinch zooms the camera, and buttons over the picture change the shot interval and the stopwatch overlay.
+- **iPhone:** the picture and controls turn with the phone (with a lock button to hold them), the front camera is mirrored, pinch zooms the camera, a double-tap on the picture flips between the front and back cameras (not while recording), and buttons over the picture change the shot interval and the stopwatch overlay.
 - **Overlays:** stopwatch, time of day, caption and the rewnd tag, each with a position, plus size and colours.
 - **Export:** H.264 MP4, fit to length or every frame, 24/30/60 fps, hold the last frame, three quality levels, up to 4K. The preview can be scrubbed and matches the output. Export runs automatically when you stop (this can be turned off). Videos are named after their shape and length, such as `rewnd_9x16_30s.mp4`; exporting again with the same settings saves `rewnd_9x16_30s_2.mp4`, then `_3`, so an earlier video is never replaced.
 - **Library:** every session with a thumbnail, re-export, play, share, rename, delete (to the Trash on the Mac), Show in Finder (Mac) and Save to Photos (iOS).

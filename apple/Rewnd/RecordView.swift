@@ -136,6 +136,18 @@ struct RecordView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(pinchToZoom, isEnabled: camera.zoomRange != nil)
+        #if os(iOS)
+        .onTapGesture(count: 2, perform: flipCamera)
+        #endif
+    }
+
+    /// Double-tapping the picture flips between the front and back cameras, as it does in the
+    /// Camera app. Not while recording: the switch button is hidden then too.
+    private func flipCamera() {
+        guard !recorder.isRecording, let cur = camera.current,
+              let next = CameraController.flipTarget(from: cur.id) else { return }
+        settings.prefs.cameraID = next
+        camera.select(next)
     }
 
     /// Pinching the picture zooms the camera, as it does in the Camera app.
